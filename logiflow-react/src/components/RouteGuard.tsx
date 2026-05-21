@@ -43,8 +43,16 @@ export const RouteGuard: React.FC<RouteGuardProps> = ({
 
         // Check if user has required role
         if (allowedRoles.length > 0 && !allowedRoles.includes(parsedUser.role)) {
-          // Redirect to dashboard if user doesn't have required role
-          navigate('/dashboard');
+          // Dynamic redirect based on role
+          const roleHomeMap: Record<string, string> = {
+            admin: '/admin',
+            manager: '/manager',
+            driver: '/driver',
+            customer: '/dashboard',
+            dispatcher: '/dispatcher'
+          };
+          const target = roleHomeMap[parsedUser.role] || '/';
+          navigate(target);
           return;
         }
       } catch (error) {
@@ -60,34 +68,34 @@ export const RouteGuard: React.FC<RouteGuardProps> = ({
     setLoading(false);
   }, [allowedRoles, requireAuth, navigate]);
 
-  // List of admin/manager routes that customers should not access
-  const protectedRoutes = [
-    '/global-fleet-map',
-    '/fleet-map',
-    '/overview',
-    '/personnel',
-    '/revenue-hub',
-    '/admin',
-    '/manager',
-    '/driver',
-    '/admin/login',
-    '/manager/login',
-    '/driver/login'
-  ];
+// List of admin/manager routes that customers should not access
+const protectedRoutes = [
+  '/global-fleet-map',
+  '/fleet-map',
+  '/overview',
+  '/personnel',
+  '/revenue-hub',
+  '/admin',
+  '/manager',
+  '/driver',
+  '/admin/login',
+  '/manager/login',
+  '/driver/login'
+];
 
-  useEffect(() => {
-    if (user && user.role === 'customer') {
-      // Check if current route is protected for admin/manager only
-      const isProtectedRoute = protectedRoutes.some(route => 
-        location.pathname.startsWith(route)
-      );
-      
-      if (isProtectedRoute) {
-        // Redirect customers to their dashboard
-        navigate('/dashboard');
-      }
+useEffect(() => {
+  if (user && user.role === 'customer') {
+    // Check if current route is protected for admin/manager only
+    const isProtectedRoute = protectedRoutes.some(route => 
+      location.pathname.startsWith(route)
+    );
+    
+    if (isProtectedRoute) {
+      // Redirect customers to their dashboard
+      navigate('/customer');
     }
-  }, [user, location.pathname, navigate]);
+  }
+}, [user, location.pathname, navigate]);
 
   if (loading) {
     return (

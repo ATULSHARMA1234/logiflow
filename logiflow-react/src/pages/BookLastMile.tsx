@@ -1,13 +1,43 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { api } from '../utils/api';
 
 export const BookLastMile: React.FC = () => {
   const navigate = useNavigate();
   const [submitted, setSubmitted] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [orderId, setOrderId] = useState('');
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSubmitted(true);
+    setLoading(true);
+
+    const form = e.target as HTMLFormElement;
+    const pickup = (form.elements.namedItem('pickup') as HTMLInputElement).value;
+    const dropoff = (form.elements.namedItem('dropoff') as HTMLInputElement).value;
+    const dimensions = (form.elements.namedItem('dimensions') as HTMLInputElement).value;
+    const priority = (form.elements.namedItem('priority') as HTMLSelectElement).value;
+
+    try {
+      const result = await api.createOrder('last-mile', {
+        pickupAddress: pickup,
+        dropoffAddress: dropoff,
+        packageDimensions: dimensions,
+        servicePriority: priority
+      });
+
+      if (result.success) {
+        setOrderId(result.data.orderId);
+        setSubmitted(true);
+      } else {
+        alert(result.message || 'Failed to create order');
+      }
+    } catch (error) {
+      console.error('Error booking delivery:', error);
+      alert('Failed to connect to server. Please try again.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   if (submitted) {
@@ -18,9 +48,10 @@ export const BookLastMile: React.FC = () => {
             <svg className="w-10 h-10" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7"></path></svg>
           </div>
           <h2 className="text-3xl font-bold text-navy mb-4">Delivery Scheduled!</h2>
-          <p className="text-slate-600 mb-8">
-            Your Last-Mile delivery has been successfully routed. A LogiFlow driver will arrive at the pickup location shortly. You can track this delivery in your dashboard.
+          <p className="text-slate-600 mb-2">
+            Your Last-Mile delivery has been successfully routed. A LogiFlow driver will arrive at the pickup location shortly.
           </p>
+          <p className="text-electric font-mono font-bold text-lg mb-8">Order ID: {orderId}</p>
           <button onClick={() => navigate('/')} className="px-6 py-3 bg-orange-500 text-white rounded-xl font-bold hover:bg-orange-600 transition-colors">
             Return to Homepage
           </button>
@@ -50,11 +81,11 @@ export const BookLastMile: React.FC = () => {
                 <h3 className="text-lg font-bold text-navy border-b border-slate-100 pb-2">Routing Details</h3>
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-2">Pickup Address</label>
-                  <input type="text" required placeholder="Full Street Address" className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-orange-500 focus:border-orange-500" />
+                  <input name="pickup" type="text" required placeholder="Full Street Address" className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-orange-500 focus:border-orange-500" />
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-2">Drop-off Destination</label>
-                  <input type="text" required placeholder="Full Destination Address" className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-orange-500 focus:border-orange-500" />
+                  <input name="dropoff" type="text" required placeholder="Full Destination Address" className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-orange-500 focus:border-orange-500" />
                 </div>
               </div>
 
@@ -63,11 +94,11 @@ export const BookLastMile: React.FC = () => {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                   <div>
                     <label className="block text-sm font-medium text-slate-700 mb-2">Package Dimensions (L x W x H)</label>
-                    <input type="text" required placeholder="e.g. 10x10x5 inches" className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-orange-500 focus:border-orange-500" />
+                    <input name="dimensions" type="text" required placeholder="e.g. 10x10x5 inches" className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-orange-500 focus:border-orange-500" />
                   </div>
                   <div>
                     <label className="block text-sm font-medium text-slate-700 mb-2">Service Priority</label>
-                    <select required className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-orange-500 focus:border-orange-500">
+                    <select name="priority" required className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-orange-500 focus:border-orange-500">
                       <option>Standard (Next Day)</option>
                       <option>Express (Same Day)</option>
                       <option>Hyper (Under 2 Hours)</option>
@@ -77,8 +108,8 @@ export const BookLastMile: React.FC = () => {
               </div>
 
               <div className="pt-6">
-                <button type="submit" className="w-full bg-orange-500 text-white font-bold py-4 rounded-xl shadow-lg hover:shadow-xl hover:bg-orange-600 transition-all text-lg">
-                  Confirm Booking Pickup
+                <button type="submit" disabled={loading} className="w-full bg-orange-500 text-white font-bold py-4 rounded-xl shadow-lg hover:shadow-xl hover:bg-orange-600 transition-all text-lg disabled:opacity-50">
+                  {loading ? 'Processing...' : 'Confirm Booking Pickup'}
                 </button>
               </div>
             </form>

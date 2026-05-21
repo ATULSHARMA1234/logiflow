@@ -41,9 +41,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
         localStorage.setItem('authToken', result.data.accessToken);
         localStorage.setItem('user', JSON.stringify(result.data.user));
         
-        // Close modal and redirect to dashboard
+        // Close modal and refresh to show logged-in state on current page
         onClose();
-        window.location.href = '/dashboard';
+        window.location.reload();
       } else {
         setError(result.message || 'Authentication failed');
       }

@@ -8,6 +8,7 @@ import { Personnel } from './pages/Personnel';
 import { RevenueHub } from './pages/RevenueHub';
 import { GlobalFleetMap } from './pages/GlobalFleetMap';
 import { Dashboard } from './pages/Dashboard';
+import { Admin } from './pages/Admin';
 import { AdminDashboard } from './pages/AdminDashboard';
 import { AdminLogin } from './pages/AdminLogin';
 import { Manager } from './pages/Manager';
@@ -21,6 +22,9 @@ import { LastMileDelivery } from './pages/LastMileDelivery';
 import { BookOceanFreight } from './pages/BookOceanFreight';
 import { BookLastMile } from './pages/BookLastMile';
 import { BookWarehouse } from './pages/BookWarehouse';
+import { Dispatcher } from './pages/Dispatcher';
+import { RequestQuote } from './pages/RequestQuote';
+import { SupportTickets } from './pages/SupportTickets';
 
 function App() {
   return (
@@ -29,11 +33,30 @@ function App() {
         <Navbar />
         <Routes>
           <Route path="/" element={<Home />} />
-          <Route path="/dashboard" element={<Dashboard />} />
-          <Route path="/book-warehouse" element={<BookWarehouse />} />
-          <Route path="/book-ocean-freight" element={<BookOceanFreight />} />
-          <Route path="/book-last-mile" element={<BookLastMile />} />
+          <Route path="/dashboard" element={
+            <RouteGuard requireAuth={true} allowedRoles={['customer']}>
+              <Dashboard />
+            </RouteGuard>
+          } />
+          <Route path="/book-warehouse" element={
+            <RouteGuard requireAuth={true}>
+              <BookWarehouse />
+            </RouteGuard>
+          } />
+          <Route path="/book-ocean-freight" element={
+            <RouteGuard requireAuth={true}>
+              <BookOceanFreight />
+            </RouteGuard>
+          } />
+          <Route path="/book-last-mile" element={
+            <RouteGuard requireAuth={true}>
+              <BookLastMile />
+            </RouteGuard>
+          } />
           <Route path="/customer" element={<Customer />} />
+          <Route path="/request-quote" element={<RequestQuote />} />
+          <Route path="/support" element={<SupportTickets />} />
+          <Route path="/support-tickets" element={<SupportTickets />} />
           <Route path="/ocean-freight" element={<OceanFreight />} />
           <Route path="/smart-warehousing" element={<SmartWarehousing />} />
           <Route path="/last-mile-delivery" element={<LastMileDelivery />} />
@@ -67,13 +90,18 @@ function App() {
           <Route path="/admin/login" element={<AdminLogin />} />
           <Route path="/admin" element={
             <RouteGuard allowedRoles={['admin']}>
-              <AdminDashboard />
+              <Admin />
             </RouteGuard>
           } />
           <Route path="/manager/login" element={<ManagerLogin />} />
           <Route path="/manager" element={
-            <RouteGuard allowedRoles={['manager']}>
+            <RouteGuard allowedRoles={['manager', 'dispatcher']}>
               <Manager />
+            </RouteGuard>
+          } />
+          <Route path="/dispatcher" element={
+            <RouteGuard allowedRoles={['manager', 'dispatcher']}>
+              <Dispatcher />
             </RouteGuard>
           } />
           <Route path="/driver/login" element={<DriverLogin />} />

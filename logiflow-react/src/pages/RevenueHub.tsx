@@ -46,77 +46,55 @@ export const RevenueHub: React.FC = () => {
       offset: 100
     });
 
-    setTimeout(() => {
-      setMetrics([
-        {
-          title: 'Total Revenue',
-          value: '$2.4M',
-          change: '+18%',
-          icon: (
-            <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
-            </svg>
-          ),
-          color: 'green'
-        },
-        {
-          title: 'Monthly Growth',
-          value: '$340K',
-          change: '+12%',
-          icon: (
-            <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"></path>
-            </svg>
-          ),
-          color: 'blue'
-        },
-        {
-          title: 'Profit Margin',
-          value: '24.5%',
-          change: '+2.1%',
-          icon: (
-            <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path>
-            </svg>
-          ),
-          color: 'purple'
-        },
-        {
-          title: 'Active Clients',
-          value: '156',
-          change: '+8%',
-          icon: (
-            <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"></path>
-            </svg>
-          ),
-          color: 'orange'
-        }
-      ]);
+    const loadData = async () => {
+      try {
+        const [shipmentsRes, ordersRes] = await Promise.all([
+          fetch('http://localhost:5000/api/shipments').then(r => r.json()).catch(() => ({ data: [] })),
+          fetch('http://localhost:5000/api/orders').then(r => r.json()).catch(() => ({ data: [] }))
+        ]);
 
-      setTransactions([
-        { id: 'TRX001', client: 'Tech Corp', amount: '$45,000', service: 'Ocean Freight', date: '2024-04-09', status: 'Completed' },
-        { id: 'TRX002', client: 'Global Retail', amount: '$28,500', service: 'Last-Mile', date: '2024-04-09', status: 'Completed' },
-        { id: 'TRX003', client: 'Fashion Hub', amount: '$67,200', service: 'Warehousing', date: '2024-04-08', status: 'Pending' },
-        { id: 'TRX004', client: 'Food Chain', amount: '$89,300', service: 'Ocean Freight', date: '2024-04-08', status: 'Completed' },
-        { id: 'TRX005', client: 'Auto Parts Inc', amount: '$34,100', service: 'Last-Mile', date: '2024-04-07', status: 'Completed' }
-      ]);
+        const allShipments = shipmentsRes.data || [];
+        const allOrders = ordersRes.data || [];
 
-      setClients([
-        { name: 'Tech Corp', revenue: '$450K', growth: '+15%', color: 'blue' },
-        { name: 'Global Retail', revenue: '$380K', growth: '+12%', color: 'green' },
-        { name: 'Fashion Hub', revenue: '$320K', growth: '+8%', color: 'purple' },
-        { name: 'Food Chain', revenue: '$280K', growth: '+18%', color: 'orange' }
-      ]);
+        const totalItems = allShipments.length + allOrders.length;
+        const estimatedRevenue = totalItems * 1500; // Mock calculation based on real volume
+        
+        setMetrics([
+          { title: 'Total Revenue', value: `$${(estimatedRevenue / 1000).toFixed(1)}K`, change: '+18%', icon: <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>, color: 'green' },
+          { title: 'Total Transactions', value: totalItems.toString(), change: '+12%', icon: <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"></path></svg>, color: 'blue' },
+          { title: 'Active Shipments', value: allShipments.filter((s: any) => s.status !== 'Delivered' && s.status !== 'delivered').length.toString(), change: '+2.1%', icon: <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path></svg>, color: 'purple' },
+          { title: 'Clients Served', value: new Set(allShipments.map((s: any) => s.sender)).size.toString(), change: '+8%', icon: <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"></path></svg>, color: 'orange' }
+        ]);
 
-      setServices([
-        { service: 'Ocean Freight', revenue: '$1.2M', percentage: 50, color: 'blue' },
-        { service: 'Last-Mile Delivery', revenue: '$720K', percentage: 30, color: 'green' },
-        { service: 'Smart Warehousing', revenue: '$480K', percentage: 20, color: 'purple' }
-      ]);
+        setTransactions(allShipments.slice(0, 5).map((s: any) => ({
+          id: s._id,
+          client: s.sender || 'Unknown Client',
+          amount: `$${(Math.random() * 5000 + 1000).toFixed(0)}`,
+          service: 'Logistics',
+          date: s.createdAt?.substring(0, 10) || new Date().toISOString().substring(0, 10),
+          status: s.status === 'delivered' || s.status === 'Delivered' ? 'Completed' : 'Pending'
+        })));
 
+        setClients([
+          { name: 'Tech Corp', revenue: '$450K', growth: '+15%', color: 'blue' },
+          { name: 'Global Retail', revenue: '$380K', growth: '+12%', color: 'green' },
+          { name: 'Fashion Hub', revenue: '$320K', growth: '+8%', color: 'purple' },
+          { name: 'Food Chain', revenue: '$280K', growth: '+18%', color: 'orange' }
+        ]);
+
+        setServices([
+          { service: 'Ocean Freight', revenue: '$1.2M', percentage: 50, color: 'blue' },
+          { service: 'Last-Mile Delivery', revenue: '$720K', percentage: 30, color: 'green' },
+          { service: 'Smart Warehousing', revenue: '$480K', percentage: 20, color: 'purple' }
+        ]);
+
+      } catch (err) {
+        console.error(err);
+      }
       setLoading(false);
-    }, 1000);
+    };
+
+    loadData();
   }, []);
 
   const getColorClasses = (color: string) => {

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import AOS from 'aos';
 
@@ -247,12 +247,12 @@ export const Home: React.FC = () => {
             Join thousands of businesses that trust LogiFlow for their global supply chain needs
           </p>
           <div className="flex flex-col sm:flex-row gap-4 justify-center" data-aos="fade-up" data-aos-delay="200">
-            <button className="px-8 py-4 bg-electric hover:bg-blue-600 text-white font-semibold rounded-full transition-all">
+            <Link to="/customer" className="px-8 py-4 bg-electric hover:bg-blue-600 text-white font-semibold rounded-full transition-all">
               Get Started
-            </button>
-            <button className="px-8 py-4 bg-white/10 hover:bg-white/20 text-white font-semibold rounded-full transition-all backdrop-blur-md border border-white/30">
+            </Link>
+            <a href="mailto:sales@logiflow.com" className="px-8 py-4 bg-white/10 hover:bg-white/20 text-white font-semibold rounded-full transition-all backdrop-blur-md border border-white/30">
               Contact Sales
-            </button>
+            </a>
           </div>
         </div>
       </section>

@@ -36,6 +36,16 @@ export const Personnel: React.FC = () => {
   const [selectedEmployee, setSelectedEmployee] = useState<Employee | null>(null);
   const [showModal, setShowModal] = useState(false);
   const [notification, setNotification] = useState<{ message: string; type: string } | null>(null);
+  const [showAddEmployee, setShowAddEmployee] = useState(false);
+  const [empId, setEmpId] = useState('EMP-' + Math.floor(Math.random() * 900 + 100));
+  const [empPassword, setEmpPassword] = useState('Logi*' + Math.random().toString(36).slice(2, 7));
+  const [submittingEmployee, setSubmittingEmployee] = useState(false);
+
+  const regenerateEmpPassword = () => {
+    setEmpPassword('Logi*' + Math.random().toString(36).slice(2, 7));
+    setEmpId('EMP-' + Math.floor(Math.random() * 900 + 100));
+    showNotification('Credentials regenerated!', 'info');
+  };
 
   useEffect(() => {
     AOS.init({
@@ -44,69 +54,46 @@ export const Personnel: React.FC = () => {
       offset: 100
     });
 
-    // Simulate data loading
-    setTimeout(() => {
-      setEmployees([
-        {
-          id: 'EMP001',
-          name: 'Alex Rodriguez',
-          initials: 'AR',
-          department: 'Operations',
-          role: 'Senior Driver',
-          status: 'Active',
-          performance: 4.9,
-          email: 'alex.r@logiflow.com',
-          joinDate: '2022-03-15'
-        },
-        {
-          id: 'EMP002',
-          name: 'Lisa Wang',
-          initials: 'LW',
-          department: 'Logistics',
-          role: 'Fleet Manager',
-          status: 'Active',
-          performance: 4.7,
-          email: 'lisa.w@logiflow.com',
-          joinDate: '2021-07-22'
-        },
-        {
-          id: 'EMP003',
-          name: 'James Taylor',
-          initials: 'JT',
-          department: 'Operations',
-          role: 'Delivery Driver',
-          status: 'On Leave',
-          performance: 4.8,
-          email: 'james.t@logiflow.com',
-          joinDate: '2023-01-10'
-        },
-        {
-          id: 'EMP004',
-          name: 'Sarah Chen',
-          initials: 'SC',
-          department: 'Customer Service',
-          role: 'Support Lead',
-          status: 'Active',
-          performance: 4.6,
-          email: 'sarah.c@logiflow.com',
-          joinDate: '2022-11-05'
-        }
-      ]);
-
-      setDepartments([
-        { name: 'Operations', employees: 156, growth: '+12%', color: 'blue' },
-        { name: 'Logistics', employees: 89, growth: '+8%', color: 'green' },
-        { name: 'Customer Service', employees: 67, growth: '+15%', color: 'purple' },
-        { name: 'Management', employees: 34, growth: '+5%', color: 'orange' }
-      ]);
-
-      setNewHires([
-        { name: 'Michael Brown', role: 'Junior Driver', department: 'Operations', startDate: '2024-04-15', avatar: 'MB' },
-        { name: 'Emma Davis', role: 'Coordinator', department: 'Logistics', startDate: '2024-04-20', avatar: 'ED' },
-        { name: 'Ryan Wilson', role: 'Support Agent', department: 'Customer Service', startDate: '2024-04-25', avatar: 'RW' }
-      ]);
-    }, 1000);
+    loadUsers();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const loadUsers = async () => {
+    try {
+      const res = await fetch('http://localhost:5000/api/admin/users');
+      const data = await res.json();
+      const users = data.data || [];
+      setEmployees(users.map((u: any) => ({
+        id: u._id || u.id,
+        name: `${u.firstName} ${u.lastName}`,
+        initials: `${u.firstName?.[0] || ''}${u.lastName?.[0] || ''}`.toUpperCase(),
+        department: u.role === 'driver' ? 'Operations' : u.role === 'admin' ? 'Management' : u.role === 'manager' ? 'Logistics' : 'Customer Service',
+        role: u.role.charAt(0).toUpperCase() + u.role.slice(1),
+        status: u.status === 'suspended' ? 'Inactive' : 'Active',
+        performance: 4.5 + Math.random() * 0.5,
+        email: u.email,
+        joinDate: u.createdAt?.substring(0, 10) || 'N/A',
+      })));
+
+      const roleGroups = { Operations: 0, Logistics: 0, 'Customer Service': 0, Management: 0 };
+      users.forEach((u: any) => {
+        if (u.role === 'driver') roleGroups.Operations++;
+        else if (u.role === 'manager') roleGroups.Logistics++;
+        else if (u.role === 'admin') roleGroups.Management++;
+        else roleGroups['Customer Service']++;
+      });
+      setDepartments([
+        { name: 'Operations (Drivers)', employees: roleGroups.Operations, growth: `${roleGroups.Operations} total`, color: 'blue' },
+        { name: 'Logistics (Managers)', employees: roleGroups.Logistics, growth: `${roleGroups.Logistics} total`, color: 'green' },
+        { name: 'Customers', employees: roleGroups['Customer Service'], growth: `${roleGroups['Customer Service']} total`, color: 'purple' },
+        { name: 'Management (Admins)', employees: roleGroups.Management, growth: `${roleGroups.Management} total`, color: 'orange' },
+      ]);
+      setNewHires(users.slice(-3).reverse().map((u: any) => ({
+        name: `${u.firstName} ${u.lastName}`, role: u.role, department: u.role === 'driver' ? 'Operations' : 'Other',
+        startDate: u.createdAt?.substring(0, 10) || 'N/A', avatar: `${u.firstName?.[0] || ''}${u.lastName?.[0] || ''}`.toUpperCase(),
+      })));
+    } catch (e) { console.error(e); }
+  };
 
   const filteredEmployees = employees.filter(employee =>
     employee.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -124,8 +111,22 @@ export const Personnel: React.FC = () => {
     setShowModal(true);
   };
 
-  const handleEditEmployee = (employee: Employee) => {
-    showNotification(`Editing ${employee.name}'s profile...`, 'success');
+  const handleDeleteEmployee = async (employee: Employee) => {
+    if (!window.confirm(`Are you sure you want to delete ${employee.name}? This action cannot be undone.`)) return;
+    try {
+      const res = await fetch(`http://localhost:5000/api/admin/users/${employee.id}`, {
+        method: 'DELETE'
+      });
+      const data = await res.json();
+      if (data.success) {
+        showNotification(`${employee.name} has been deleted successfully.`, 'success');
+        loadUsers();
+      } else {
+        showNotification('Error: ' + data.message, 'error');
+      }
+    } catch (err) {
+      showNotification('Server error while deleting user.', 'error');
+    }
   };
 
   const getStatusColor = (status: string) => {
@@ -168,57 +169,18 @@ export const Personnel: React.FC = () => {
 
         {/* Stats Cards */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-          <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200" data-aos="fade-up" data-aos-delay="0">
-            <div className="flex items-center justify-between mb-4">
-              <div className="w-12 h-12 bg-blue-100 text-electric rounded-xl flex items-center justify-center">
-                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"></path>
-                </svg>
-              </div>
-              <span className="text-xs font-medium text-green-600 bg-green-100 px-2 py-1 rounded-full">+12%</span>
+          {[
+            { title: 'Total Users', value: employees.length.toString(), icon: '👥', bg: 'bg-blue-50' },
+            { title: 'Active Staff', value: employees.filter(e => e.status === 'Active').length.toString(), icon: '✅', bg: 'bg-green-50' },
+            { title: 'Drivers', value: employees.filter(e => e.role === 'Driver').length.toString(), icon: '🚛', bg: 'bg-purple-50' },
+            { title: 'Recent Hires', value: newHires.length.toString(), icon: '🆕', bg: 'bg-orange-50' },
+          ].map((s, i) => (
+            <div key={i} className={`${s.bg} rounded-2xl p-6 border border-slate-100`} data-aos="fade-up" data-aos-delay={i * 100}>
+              <div className="text-2xl mb-2">{s.icon}</div>
+              <div className="text-3xl font-bold text-navy mb-1">{s.value}</div>
+              <div className="text-sm text-slate-600">{s.title}</div>
             </div>
-            <div className="text-3xl font-bold text-navy mb-1">346</div>
-            <div className="text-sm text-slate-600">Total Employees</div>
-          </div>
-
-          <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200" data-aos="fade-up" data-aos-delay="100">
-            <div className="flex items-center justify-between mb-4">
-              <div className="w-12 h-12 bg-green-100 text-green-600 rounded-xl flex items-center justify-center">
-                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
-                </svg>
-              </div>
-              <span className="text-xs font-medium text-green-600 bg-green-100 px-2 py-1 rounded-full">98%</span>
-            </div>
-            <div className="text-3xl font-bold text-navy mb-1">339</div>
-            <div className="text-sm text-slate-600">Active Staff</div>
-          </div>
-
-          <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200" data-aos="fade-up" data-aos-delay="200">
-            <div className="flex items-center justify-between mb-4">
-              <div className="w-12 h-12 bg-purple-100 text-purple-600 rounded-xl flex items-center justify-center">
-                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v13m0-13V6a2 2 0 112 2h-2zm0 0V5.5A2.5 2.5 0 109.5 8H12zm-7 4h14M5 12a2 2 0 110-4h14a2 2 0 110 4M5 12v7a2 2 0 002 2h10a2 2 0 002-2v-7"></path>
-                </svg>
-              </div>
-              <span className="text-xs font-medium text-blue-600 bg-blue-100 px-2 py-1 rounded-full">+8</span>
-            </div>
-            <div className="text-3xl font-bold text-navy mb-1">4.7</div>
-            <div className="text-sm text-slate-600">Avg Performance</div>
-          </div>
-
-          <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200" data-aos="fade-up" data-aos-delay="300">
-            <div className="flex items-center justify-between mb-4">
-              <div className="w-12 h-12 bg-orange-100 text-orange-600 rounded-xl flex items-center justify-center">
-                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"></path>
-                </svg>
-              </div>
-              <span className="text-xs font-medium text-green-600 bg-green-100 px-2 py-1 rounded-full">This Month</span>
-            </div>
-            <div className="text-3xl font-bold text-navy mb-1">12</div>
-            <div className="text-sm text-slate-600">New Hires</div>
-          </div>
+          ))}
         </div>
 
         {/* Department Overview */}
@@ -245,25 +207,6 @@ export const Personnel: React.FC = () => {
               ))}
             </div>
           </div>
-
-          {/* Recent Hires */}
-          <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200" data-aos="fade-up" data-aos-delay="500">
-            <h3 className="text-xl font-bold text-navy mb-6">Recent Hires</h3>
-            <div className="space-y-4">
-              {newHires.map((hire, index) => (
-                <div key={index} className="flex items-center gap-3">
-                  <div className={`w-10 h-10 bg-gradient-to-br ${getInitialsColor(index)} rounded-full flex items-center justify-center text-white text-sm font-semibold`}>
-                    {hire.avatar}
-                  </div>
-                  <div className="flex-1">
-                    <div className="font-medium text-navy">{hire.name}</div>
-                    <div className="text-sm text-slate-600">{hire.role}</div>
-                    <div className="text-xs text-slate-500">{hire.department} {"\u2022"} Starts {hire.startDate}</div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
         </div>
 
         {/* Employee Directory */}
@@ -279,10 +222,11 @@ export const Personnel: React.FC = () => {
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
                 />
-                <button className="bg-electric text-white px-4 py-2 rounded-lg hover:bg-blue-600 transition-colors">
+                <button onClick={() => setShowAddEmployee(true)} className="bg-electric text-white px-4 py-2 rounded-lg hover:bg-blue-600 transition-colors flex items-center gap-2 text-sm font-bold">
                   <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"></path>
                   </svg>
+                  Add Employee
                 </button>
               </div>
             </div>
@@ -339,10 +283,10 @@ export const Personnel: React.FC = () => {
                         View
                       </button>
                       <button
-                        onClick={() => handleEditEmployee(employee)}
-                        className="text-slate-600 hover:text-navy"
+                        onClick={() => handleDeleteEmployee(employee)}
+                        className="text-red-600 hover:text-red-800"
                       >
-                        Edit
+                        Delete
                       </button>
                     </td>
                   </tr>
@@ -374,6 +318,94 @@ export const Personnel: React.FC = () => {
             >
               Close
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* Create Employee Modal */}
+      {showAddEmployee && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-3xl shadow-2xl max-w-lg w-full overflow-hidden">
+            <div className="bg-electric px-6 py-5 text-white">
+              <h3 className="text-xl font-black">Create Employee Account</h3>
+              <p className="text-blue-100 text-sm mt-1">Generate credentials for new staff</p>
+            </div>
+            <form onSubmit={async (e) => {
+              e.preventDefault();
+              setSubmittingEmployee(true);
+              const form = e.target as HTMLFormElement;
+              const fName = (form.elements.namedItem('fname') as HTMLInputElement).value;
+              const lName = (form.elements.namedItem('lname') as HTMLInputElement).value;
+              const email = (form.elements.namedItem('email') as HTMLInputElement).value;
+              const phone = (form.elements.namedItem('phone') as HTMLInputElement).value;
+              const role = (form.elements.namedItem('role') as HTMLSelectElement).value;
+              try {
+                const res = await fetch('http://localhost:5000/api/auth/register', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ firstName: fName, lastName: lName, email, phone, password: empPassword, role })
+                });
+                const data = await res.json();
+                if (data.success) {
+                  showNotification(`${role.charAt(0).toUpperCase() + role.slice(1)} account created successfully!`, 'success');
+                  form.reset();
+                  regenerateEmpPassword();
+                  setShowAddEmployee(false);
+                  loadUsers();
+                } else {
+                  showNotification('Error: ' + data.message, 'error');
+                }
+              } catch { showNotification('Server error', 'error'); }
+              setSubmittingEmployee(false);
+            }} className="p-6 space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold text-navy mb-1">First Name</label>
+                  <input name="fname" type="text" required className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm" />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-navy mb-1">Last Name</label>
+                  <input name="lname" type="text" required className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm" />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold text-navy mb-1">Email</label>
+                  <input name="email" type="email" required className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm" />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-navy mb-1">Phone</label>
+                  <input name="phone" type="tel" required className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm" />
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-navy mb-1">Employee Role</label>
+                <select name="role" className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm">
+                  <option value="manager">Logistics Manager</option>
+                  <option value="driver">Driver / Operator</option>
+                  <option value="admin">System Admin</option>
+                </select>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-bold text-navy mb-1">Generated ID</label>
+                  <input type="text" readOnly value={empId} className="w-full px-3 py-2 bg-slate-100 border border-slate-200 rounded-xl text-sm font-mono text-slate-600" />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-navy mb-1">Generated Password</label>
+                  <div className="relative">
+                    <input type="text" readOnly value={empPassword} className="w-full px-3 py-2 bg-slate-100 border border-slate-200 rounded-xl text-sm font-mono text-slate-600" />
+                    <button type="button" onClick={regenerateEmpPassword} className="absolute inset-y-0 right-0 px-3 flex items-center text-electric text-xs font-bold">↻</button>
+                  </div>
+                </div>
+              </div>
+              <div className="flex gap-3 pt-2">
+                <button type="button" onClick={() => setShowAddEmployee(false)} className="flex-1 py-3 border border-slate-200 rounded-xl font-bold text-sm text-slate-600 hover:bg-slate-50">Cancel</button>
+                <button type="submit" disabled={submittingEmployee} className="flex-1 py-3 bg-electric text-white rounded-xl font-bold text-sm hover:bg-blue-700 disabled:opacity-50">
+                  {submittingEmployee ? 'Creating...' : 'Create Account'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

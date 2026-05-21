@@ -1,117 +1,78 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import { config } from '../config';
-import { AuthenticatedRequest, JWTPayload } from '../types';
-import { User } from '../models/User';
+import { UserRole, JWTPayload, AuthenticatedRequest } from '../types';
 
-export const authenticateToken = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
-  try {
-    const authHeader = req.headers['authorization'];
-    const token = authHeader && authHeader.split(' ')[1]; // Bearer TOKEN
-    
-    if (!token) {
-      return res.status(401).json({
-        success: false,
-        message: 'Access token is required'
-      });
-    }
-    
-    const decoded = jwt.verify(token, config.jwt.accessTokenSecret) as JWTPayload;
-    
-    // Verify user still exists and is active
-    const user = await User.findById(decoded.userId);
-    if (!user) {
-      return res.status(401).json({
-        success: false,
-        message: 'Invalid token - user not found'
-      });
-    }
-    
-    req.user = decoded;
-    next();
-  } catch (error) {
-    if (error instanceof jwt.TokenExpiredError) {
-      return res.status(401).json({
-        success: false,
-        message: 'Token expired'
-      });
-    } else if (error instanceof jwt.JsonWebTokenError) {
-      return res.status(401).json({
-        success: false,
-        message: 'Invalid token'
-      });
-    } else {
-      return res.status(500).json({
-        success: false,
-        message: 'Authentication error'
-      });
-    }
-  }
-};
-
-export const authorizeRoles = (...roles: string[]) => {
-  return (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
-    if (!req.user) {
-      return res.status(401).json({
-        success: false,
-        message: 'Authentication required'
-      });
-    }
-    
-    if (!roles.includes(req.user.role)) {
-      return res.status(403).json({
-        success: false,
-        message: 'Insufficient permissions'
-      });
-    }
-    
-    next();
-  };
-};
-
-export const authorizePermissions = (...permissions: string[]) => {
-  return (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
-    if (!req.user) {
-      return res.status(401).json({
-        success: false,
-        message: 'Authentication required'
-      });
-    }
-    
-    const userPermissions = req.user.permissions || [];
-    const hasPermission = permissions.some(permission => userPermissions.includes(permission));
-    
-    if (!hasPermission) {
-      return res.status(403).json({
-        success: false,
-        message: 'Insufficient permissions'
-      });
-    }
-    
-    next();
-  };
-};
-
-export const optionalAuth = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+/**
+ * JWT Authentication Middleware
+ * Verifies the JWT token and attaches user info to the request.
+ */
+export const authenticate = (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
   try {
     const authHeader = req.headers['authorization'];
     const token = authHeader && authHeader.split(' ')[1];
-    
+
     if (!token) {
-      next();
-      return;
+      return res.status(401).json({
+        success: false,
+        message: 'Access token is required',
+      });
     }
-    
+
     const decoded = jwt.verify(token, config.jwt.accessTokenSecret) as JWTPayload;
-    const user = await User.findById(decoded.userId);
-    
-    if (user) {
+    req.user = decoded;
+    next();
+  } catch (error: any) {
+    return res.status(401).json({
+      success: false,
+      message: 'Invalid or expired token',
+    });
+  }
+};
+
+/**
+ * Role-Based Access Control Middleware
+ * Restricts endpoint access to specific user roles.
+ * 
+ * Usage:
+ *   router.get('/admin-only', authenticate, authorize('admin'), handler);
+ *   router.get('/ops', authenticate, authorize('admin', 'dispatcher'), handler);
+ */
+export const authorize = (...allowedRoles: string[]) => {
+  return (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    if (!req.user) {
+      return res.status(401).json({
+        success: false,
+        message: 'Authentication required',
+      });
+    }
+
+    if (!allowedRoles.includes(req.user.role)) {
+      return res.status(403).json({
+        success: false,
+        message: `Access denied. Required role(s): ${allowedRoles.join(', ')}. Your role: ${req.user.role}`,
+      });
+    }
+
+    next();
+  };
+};
+
+/**
+ * Optional Authentication — does not fail if no token is present.
+ * Useful for public endpoints that show extra data for logged-in users.
+ */
+export const optionalAuth = (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+  try {
+    const authHeader = req.headers['authorization'];
+    const token = authHeader && authHeader.split(' ')[1];
+
+    if (token) {
+      const decoded = jwt.verify(token, config.jwt.accessTokenSecret) as JWTPayload;
       req.user = decoded;
     }
-    
-    next();
-  } catch (error) {
-    // Ignore errors for optional auth
-    next();
+  } catch {
+    // Token invalid — proceed without auth
   }
+  next();
 };

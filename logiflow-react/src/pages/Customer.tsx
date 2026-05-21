@@ -6,26 +6,81 @@ export const Customer: React.FC = () => {
   const [trackingResult, setTrackingResult] = useState<any>(null);
   const [loading, setLoading] = useState(false);
 
-  const handleTrackShipment = () => {
+  const handleTrackShipment = async () => {
     if (!trackingNumber) return;
     
     setLoading(true);
-    // Simulate API call
-    setTimeout(() => {
-      setTrackingResult({
-        id: trackingNumber,
-        status: 'In Transit',
-        currentLocation: 'Bangalore, Karnataka',
-        estimatedDelivery: '2024-04-11',
-        progress: 65,
-        updates: [
-          { time: '2024-04-09 09:00', location: 'Mumbai', status: 'Package picked up' },
-          { time: '2024-04-09 14:30', location: 'Pune', status: 'In transit' },
-          { time: '2024-04-10 08:00', location: 'Bangalore', status: 'Arrived at destination city' }
-        ]
-      });
+    try {
+      let isOrder = trackingNumber.startsWith('ORD-');
+      const endpoint = isOrder 
+        ? `http://localhost:5000/api/orders/${trackingNumber}` 
+        : `http://localhost:5000/api/shipments/${trackingNumber}`;
+        
+      const response = await fetch(endpoint);
+      const data = await response.json();
+      
+      if (data.success && data.data) {
+        const item = data.data;
+        
+        if (isOrder) {
+          let progress = 10;
+          if (item.status === 'Confirmed') progress = 25;
+          if (item.status === 'Picked Up') progress = 50;
+          if (item.status === 'In Transit') progress = 75;
+          if (item.status === 'Delivered') progress = 100;
+          
+          let estimatedDelivery = 'Pending scheduling';
+          if (item.status === 'Delivered') estimatedDelivery = 'Delivered';
+          else if (item.status !== 'Pending' && item.status !== 'Rejected') estimatedDelivery = '2-3 Business Days';
+          
+          const updates = [];
+          if (item.status === 'Delivered') {
+             updates.push({ time: new Date().toLocaleString(), location: item.details?.destinationPort || item.details?.dropoffAddress || 'Destination', status: 'Delivered' });
+          }
+          if (item.status === 'In Transit' || item.status === 'Delivered') {
+             updates.push({ time: new Date().toLocaleString(), location: 'On Route', status: 'In Transit' });
+          }
+          if (item.status === 'Picked Up' || item.status === 'In Transit' || item.status === 'Delivered') {
+             updates.push({ time: new Date().toLocaleString(), location: 'Transit Hub', status: 'Picked Up' });
+          }
+          if (item.status !== 'Pending' && item.status !== 'Rejected') {
+             updates.push({ time: new Date().toLocaleString(), location: 'Dispatch Center', status: 'Confirmed & Assigned' });
+          }
+          updates.push({ time: new Date(item.createdAt).toLocaleString(), location: 'System', status: 'Order Received' });
+
+          setTrackingResult({
+            id: item.orderId,
+            status: item.status,
+            currentLocation: item.details?.originPort || item.details?.pickupAddress || 'Processing Center',
+            estimatedDelivery,
+            progress,
+            updates
+          });
+        } else {
+          // Map Shipment to tracking format
+          setTrackingResult({
+            id: item.trackingNumber,
+            status: item.status,
+            currentLocation: item.currentLocation,
+            estimatedDelivery: item.estimatedDelivery ? new Date(item.estimatedDelivery).toISOString().split('T')[0] : 'TBD',
+            progress: item.progress || 0,
+            updates: (item.updates || []).map((u: any) => ({
+              time: new Date(u.time).toLocaleString(),
+              location: u.location,
+              status: u.status
+            }))
+          });
+        }
+      } else {
+        alert(data.message || 'Tracking number not found');
+        setTrackingResult(null);
+      }
+    } catch (error) {
+      console.error('Error tracking:', error);
+      alert('Failed to connect to server. Please try again.');
+    } finally {
       setLoading(false);
-    }, 1500);
+    }
   };
 
   return (
@@ -132,7 +187,19 @@ export const Customer: React.FC = () => {
         )}
 
         {/* Quick Links */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+          <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 text-center">
+            <div className="w-16 h-16 bg-orange-100 text-orange-600 rounded-2xl flex items-center justify-center mx-auto mb-4">
+              <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path>
+              </svg>
+            </div>
+            <h3 className="text-lg font-bold text-navy mb-2">Get Quote</h3>
+            <Link to="/request-quote" className="block w-full bg-orange-500 text-white py-2 rounded-lg hover:bg-orange-600 transition-colors font-medium">
+              Instant Pricing
+            </Link>
+          </div>
+
           <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 text-center">
             <div className="w-16 h-16 bg-blue-100 text-electric rounded-2xl flex items-center justify-center mx-auto mb-4">
               <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -140,9 +207,9 @@ export const Customer: React.FC = () => {
               </svg>
             </div>
             <h3 className="text-lg font-bold text-navy mb-2">New Shipment</h3>
-            <button className="w-full bg-electric text-white py-2 rounded-lg hover:bg-blue-600 transition-colors">
+            <Link to="/book-last-mile" className="block w-full bg-electric text-white py-2 rounded-lg hover:bg-blue-600 transition-colors">
               Book Delivery
-            </button>
+            </Link>
           </div>
 
           <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 text-center">
@@ -152,9 +219,9 @@ export const Customer: React.FC = () => {
               </svg>
             </div>
             <h3 className="text-lg font-bold text-navy mb-2">Delivery History</h3>
-            <button className="w-full bg-green-600 text-white py-2 rounded-lg hover:bg-green-700 transition-colors">
+            <Link to="/overview" className="block w-full bg-green-600 text-white py-2 rounded-lg hover:bg-green-700 transition-colors">
               View History
-            </button>
+            </Link>
           </div>
 
           <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 text-center">
@@ -164,9 +231,9 @@ export const Customer: React.FC = () => {
               </svg>
             </div>
             <h3 className="text-lg font-bold text-navy mb-2">Get Support</h3>
-            <button className="w-full bg-purple-600 text-white py-2 rounded-lg hover:bg-purple-700 transition-colors">
-              Contact Us
-            </button>
+            <Link to="/support" className="block w-full bg-purple-600 text-white py-2 rounded-lg hover:bg-purple-700 transition-colors">
+              Open Tickets
+            </Link>
           </div>
         </div>
 

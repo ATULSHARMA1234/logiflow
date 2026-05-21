@@ -149,25 +149,23 @@ router.get('/profile', async (req: Request, res: Response) => {
     const token = authHeader && authHeader.split(' ')[1];
     
     if (!token) {
-      res.status(401).json({
+      return res.status(401).json({
         success: false,
         message: 'Access token is required'
       });
-      return;
     }
 
     const decoded = jwt.verify(token, config.jwt.accessTokenSecret) as any;
     const user = users.find(u => u.id === decoded.userId);
     
     if (!user) {
-      res.status(404).json({
+      return res.status(404).json({
         success: false,
         message: 'User not found'
       });
-      return;
     }
 
-    res.json({
+    return res.json({
       success: true,
       message: 'Profile retrieved successfully',
       data: {
@@ -181,7 +179,7 @@ router.get('/profile', async (req: Request, res: Response) => {
       }
     });
   } catch (error: any) {
-    res.status(401).json({
+    return res.status(401).json({
       success: false,
       message: 'Invalid or expired token'
     });

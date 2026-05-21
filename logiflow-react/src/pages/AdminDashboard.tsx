@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 
+const API = 'http://localhost:5000/api';
+
 interface User {
   id: string;
   email: string;
@@ -23,10 +25,28 @@ interface WarehouseStats {
   available: number;
 }
 
+interface Analytics {
+  users: { total: number; customers: number; dispatchers: number; drivers: number };
+  shipments: { total: number; delivered: number; delayed: number; deliveryRate: number };
+  fleet: { totalVehicles: number; activeRoutes: number };
+  support: { openTickets: number };
+}
+
+interface DelayedShipment {
+  _id: string;
+  trackingNumber: string;
+  origin: string;
+  destination: string;
+  status: string;
+  updatedAt: string;
+}
+
 export const AdminDashboard: React.FC = () => {
   const [user, setUser] = useState<User | null>(null);
   const [fleetStats, setFleetStats] = useState<FleetStats | null>(null);
   const [warehouseStats, setWarehouseStats] = useState<WarehouseStats | null>(null);
+  const [analytics, setAnalytics] = useState<Analytics | null>(null);
+  const [delayedShipments, setDelayedShipments] = useState<DelayedShipment[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -52,30 +72,19 @@ export const AdminDashboard: React.FC = () => {
   const loadDashboardData = async () => {
     try {
       const token = localStorage.getItem('authToken');
+      const headers = { 'Authorization': `Bearer ${token}` };
       
-      // Load fleet statistics for admin
-      const fleetResponse = await fetch('http://localhost:5000/api/fleet/stats', {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-        },
-      });
+      const [fleetRes, warehouseRes, analyticsRes, delayedRes] = await Promise.all([
+        fetch(`${API}/fleet/stats`, { headers }).then(r => r.json()).catch(() => null),
+        fetch(`${API}/warehouse/warehouses/stats`, { headers }).then(r => r.json()).catch(() => null),
+        fetch(`${API}/admin/analytics`, { headers }).then(r => r.json()).catch(() => null),
+        fetch(`${API}/admin/delayed-shipments`, { headers }).then(r => r.json()).catch(() => null),
+      ]);
       
-      if (fleetResponse.ok) {
-        const fleetData = await fleetResponse.json();
-        setFleetStats(fleetData.data);
-      }
-
-      // Load warehouse statistics for admin
-      const warehouseResponse = await fetch('http://localhost:5000/api/warehouse/warehouses/stats', {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-        },
-      });
-      
-      if (warehouseResponse.ok) {
-        const warehouseData = await warehouseResponse.json();
-        setWarehouseStats(warehouseData.data);
-      }
+      if (fleetRes?.data) setFleetStats(fleetRes.data);
+      if (warehouseRes?.data) setWarehouseStats(warehouseRes.data);
+      if (analyticsRes?.data) setAnalytics(analyticsRes.data);
+      if (delayedRes?.data) setDelayedShipments(delayedRes.data);
     } catch (error) {
       console.error('Error loading dashboard data:', error);
     } finally {
@@ -141,7 +150,8 @@ export const AdminDashboard: React.FC = () => {
               </div>
             </nav>
           </div>
-        </header>
+        </div>
+      </header>
 
       {/* Main Content */}
       <main className="container mx-auto px-6 py-8">
@@ -263,10 +273,30 @@ export const AdminDashboard: React.FC = () => {
           </div>
         </div>
 
+        {/* Live Analytics Row */}
+        {analytics && (
+          <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-4 mb-8">
+            {[
+              { label: 'Total Users', value: analytics.users.total, color: 'text-slate-700', bg: 'bg-slate-50' },
+              { label: 'Customers', value: analytics.users.customers, color: 'text-blue-600', bg: 'bg-blue-50' },
+              { label: 'Dispatchers', value: analytics.users.dispatchers, color: 'text-purple-600', bg: 'bg-purple-50' },
+              { label: 'Total Shipments', value: analytics.shipments.total, color: 'text-navy', bg: 'bg-indigo-50' },
+              { label: 'Delivery Rate', value: `${analytics.shipments.deliveryRate}%`, color: 'text-green-600', bg: 'bg-green-50' },
+              { label: 'Open Tickets', value: analytics.support.openTickets, color: 'text-orange-600', bg: 'bg-orange-50' },
+            ].map((s, i) => (
+              <div key={i} className={`${s.bg} rounded-xl p-4 border border-opacity-30`}>
+                <div className={`text-2xl font-black ${s.color}`}>{s.value}</div>
+                <div className="text-xs text-slate-500 font-medium mt-1">{s.label}</div>
+              </div>
+            ))}
+          </div>
+        )}
+
         {/* Main Dashboard Content */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          {/* Fleet Management */}
-          <div className="lg:col-span-2">
+          {/* Left Column — Fleet + Delayed Notifications */}
+          <div className="lg:col-span-2 space-y-6">
+            {/* Fleet Map Card */}
             <div className="bg-white rounded-xl shadow-sm p-6 border border-slate-200">
               <h2 className="text-xl font-bold text-navy mb-4">Fleet Management</h2>
               <div className="bg-slate-50 rounded-lg p-8 text-center">
@@ -279,59 +309,85 @@ export const AdminDashboard: React.FC = () => {
                   to="/global-fleet-map"
                   className="inline-flex items-center px-4 py-2 bg-electric hover:bg-blue-700 text-white rounded-lg transition-colors"
                 >
-                  Open Fleet Management
-                  <svg className="w-4 h-4 ml-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7"></path>
-                  </svg>
+                  Open Fleet Management →
                 </Link>
+              </div>
+            </div>
+
+            {/* Delayed Shipments — Actionable Notifications */}
+            <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+              <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+                <h2 className="text-lg font-bold text-navy flex items-center gap-2">
+                  <span className="w-2 h-2 bg-red-500 rounded-full animate-pulse"></span>
+                  Delayed Shipments
+                </h2>
+                <span className="text-xs bg-red-100 text-red-700 px-3 py-1 rounded-full font-bold">{delayedShipments.length} alerts</span>
+              </div>
+              <div className="divide-y divide-slate-50">
+                {delayedShipments.length === 0 ? (
+                  <div className="p-8 text-center text-slate-400">
+                    <div className="text-3xl mb-2">✅</div>
+                    <p className="font-medium">No delayed shipments</p>
+                    <p className="text-sm">All shipments are on schedule</p>
+                  </div>
+                ) : (
+                  delayedShipments.map(s => (
+                    <div key={s._id} className="px-6 py-4 flex items-center justify-between hover:bg-red-50 transition-colors cursor-pointer">
+                      <div>
+                        <div className="font-mono font-bold text-sm text-navy">{s.trackingNumber}</div>
+                        <div className="text-sm text-slate-500">{s.origin} → {s.destination}</div>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <span className="text-xs text-slate-400">{new Date(s.updatedAt).toLocaleDateString()}</span>
+                        <button className="text-xs bg-red-100 text-red-700 px-3 py-1.5 rounded-lg font-bold hover:bg-red-200 transition-colors">Intervene</button>
+                      </div>
+                    </div>
+                  ))
+                )}
               </div>
             </div>
           </div>
 
-          {/* Performance Metrics */}
-          <div>
+          {/* Right Column — Performance Metrics */}
+          <div className="space-y-6">
             <div className="bg-white rounded-xl shadow-sm p-6 border border-slate-200">
               <h2 className="text-xl font-bold text-navy mb-4">Performance Metrics</h2>
               <div className="space-y-4">
-                <div>
-                  <div className="flex justify-between text-sm mb-1">
-                    <span className="text-slate-600">Fleet Efficiency</span>
-                    <span className="font-medium text-navy">85%</span>
+                {[
+                  { label: 'Delivery Rate', value: analytics?.shipments.deliveryRate || 0, color: 'bg-green-500' },
+                  { label: 'Warehouse Utilization', value: warehouseStats?.averageUtilization || 0, color: 'bg-blue-500' },
+                  { label: 'Fleet Active', value: fleetStats ? Math.round(((fleetStats.active + fleetStats.inTransit) / Math.max(fleetStats.total, 1)) * 100) : 0, color: 'bg-purple-500' },
+                  { label: 'System Uptime', value: 99.9, color: 'bg-green-500' },
+                ].map((m, i) => (
+                  <div key={i}>
+                    <div className="flex justify-between text-sm mb-1">
+                      <span className="text-slate-600">{m.label}</span>
+                      <span className="font-medium text-navy">{typeof m.value === 'number' ? m.value.toFixed(1) : m.value}%</span>
+                    </div>
+                    <div className="w-full bg-slate-200 rounded-full h-2">
+                      <div className={`${m.color} h-2 rounded-full transition-all duration-500`} style={{ width: `${Math.min(m.value, 100)}%` }}></div>
+                    </div>
                   </div>
-                  <div className="w-full bg-slate-200 rounded-full h-2">
-                    <div className="bg-green-500 h-2 rounded-full" style={{ width: '85%' }}></div>
-                  </div>
-                </div>
-                <div>
-                  <div className="flex justify-between text-sm mb-1">
-                    <span className="text-slate-600">Warehouse Utilization</span>
-                    <span className="font-medium text-navy">{warehouseStats?.averageUtilization?.toFixed(1) || 0}%</span>
-                  </div>
-                  <div className="w-full bg-slate-200 rounded-full h-2">
-                    <div 
-                      className="bg-blue-500 h-2 rounded-full" 
-                      style={{ width: `${warehouseStats?.averageUtilization || 0}%` }}
-                    ></div>
-                  </div>
-                </div>
-                <div>
-                  <div className="flex justify-between text-sm mb-1">
-                    <span className="text-slate-600">On-Time Delivery</span>
-                    <span className="font-medium text-navy">92%</span>
-                  </div>
-                  <div className="w-full bg-slate-200 rounded-full h-2">
-                    <div className="bg-purple-500 h-2 rounded-full" style={{ width: '92%' }}></div>
-                  </div>
-                </div>
-                <div>
-                  <div className="flex justify-between text-sm mb-1">
-                    <span className="text-slate-600">System Uptime</span>
-                    <span className="font-medium text-navy">99.9%</span>
-                  </div>
-                  <div className="w-full bg-slate-200 rounded-full h-2">
-                    <div className="bg-green-500 h-2 rounded-full" style={{ width: '99.9%' }}></div>
-                  </div>
-                </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Quick Navigation */}
+            <div className="bg-white rounded-xl shadow-sm p-6 border border-slate-200">
+              <h2 className="text-lg font-bold text-navy mb-4">Quick Actions</h2>
+              <div className="space-y-2">
+                <Link to="/dispatcher" className="flex items-center gap-3 w-full px-4 py-3 bg-electric/10 text-electric rounded-xl font-bold text-sm hover:bg-electric/20 transition-colors">
+                  <span>🚛</span> Dispatch Console
+                </Link>
+                <Link to="/global-fleet-map" className="flex items-center gap-3 w-full px-4 py-3 bg-slate-50 text-slate-700 rounded-xl font-bold text-sm hover:bg-slate-100 transition-colors">
+                  <span>🗺️</span> Fleet Map
+                </Link>
+                <Link to="/personnel" className="flex items-center gap-3 w-full px-4 py-3 bg-slate-50 text-slate-700 rounded-xl font-bold text-sm hover:bg-slate-100 transition-colors">
+                  <span>👥</span> Personnel
+                </Link>
+                <Link to="/revenue-hub" className="flex items-center gap-3 w-full px-4 py-3 bg-slate-50 text-slate-700 rounded-xl font-bold text-sm hover:bg-slate-100 transition-colors">
+                  <span>💰</span> Revenue Hub
+                </Link>
               </div>
             </div>
           </div>

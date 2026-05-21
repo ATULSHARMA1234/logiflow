@@ -1,7 +1,7 @@
 import { Router, Response, Request } from 'express';
 import jwt from 'jsonwebtoken';
 import { User } from '../models/User';
-import { authenticateToken } from '../middleware/auth';
+import { authenticate as authenticateToken } from '../middleware/auth';
 import { config } from '../config';
 import { UserRole, JWTPayload, ApiResponse } from '../types';
 import Joi from 'joi';
@@ -239,6 +239,44 @@ router.get('/profile', authenticateToken, async (req: Request, res: Response) =>
     res.status(500).json({
       success: false,
       message: 'Failed to retrieve profile',
+      error: error.message,
+    } as ApiResponse);
+  }
+});
+
+// Update current user profile
+router.put('/profile', authenticateToken, async (req: Request, res: Response) => {
+  try {
+    const { firstName, lastName, phone } = req.body;
+    const user = await User.findByIdAndUpdate(
+      (req as any).user.userId,
+      { firstName, lastName, phone },
+      { new: true }
+    );
+    
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: 'User not found',
+      } as ApiResponse);
+    }
+
+    res.json({
+      success: true,
+      message: 'Profile updated successfully',
+      data: {
+        id: user._id,
+        email: user.email,
+        firstName: user.firstName,
+        lastName: user.lastName,
+        phone: user.phone,
+        role: user.role,
+      },
+    } as ApiResponse);
+  } catch (error: any) {
+    res.status(500).json({
+      success: false,
+      message: 'Failed to update profile',
       error: error.message,
     } as ApiResponse);
   }

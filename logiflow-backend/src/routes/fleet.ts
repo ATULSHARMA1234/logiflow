@@ -23,7 +23,7 @@ router.get('/vehicles', async (req: Request, res: Response) => {
     
     const total = await Vehicle.countDocuments(filter);
     
-    res.json({
+    return res.json({
       success: true,
       message: 'Vehicles retrieved successfully',
       data: vehicles,
@@ -35,7 +35,7 @@ router.get('/vehicles', async (req: Request, res: Response) => {
       },
     } as ApiResponse);
   } catch (error: any) {
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: 'Failed to retrieve vehicles',
       error: error.message,
@@ -55,13 +55,13 @@ router.get('/vehicles/:id', async (req: Request, res: Response) => {
       } as ApiResponse);
     }
     
-    res.json({
+    return res.json({
       success: true,
       message: 'Vehicle retrieved successfully',
       data: vehicle,
     } as ApiResponse);
   } catch (error: any) {
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: 'Failed to retrieve vehicle',
       error: error.message,
@@ -86,13 +86,13 @@ router.post('/vehicles', async (req: Request, res: Response) => {
     const vehicle = new Vehicle(vehicleData);
     await vehicle.save();
     
-    res.status(201).json({
+    return res.status(201).json({
       success: true,
       message: 'Vehicle created successfully',
       data: vehicle,
     } as ApiResponse);
   } catch (error: any) {
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: 'Failed to create vehicle',
       error: error.message,
@@ -116,13 +116,13 @@ router.put('/vehicles/:id', async (req: Request, res: Response) => {
       } as ApiResponse);
     }
     
-    res.json({
+    return res.json({
       success: true,
       message: 'Vehicle updated successfully',
       data: vehicle,
     } as ApiResponse);
   } catch (error: any) {
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: 'Failed to update vehicle',
       error: error.message,
@@ -154,13 +154,13 @@ router.put('/vehicles/:id/location', async (req: Request, res: Response) => {
       } as ApiResponse);
     }
     
-    res.json({
+    return res.json({
       success: true,
       message: 'Vehicle location updated successfully',
       data: vehicle,
     } as ApiResponse);
   } catch (error: any) {
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: 'Failed to update vehicle location',
       error: error.message,
@@ -173,13 +173,13 @@ router.get('/stats', async (req: Request, res: Response) => {
   try {
     const stats = await (Vehicle as any).getFleetStats();
     
-    res.json({
+    return res.json({
       success: true,
       message: 'Fleet statistics retrieved successfully',
       data: stats,
     } as ApiResponse<FleetStats>);
   } catch (error: any) {
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: 'Failed to retrieve fleet statistics',
       error: error.message,
@@ -201,13 +201,13 @@ router.get('/vehicles/status/:status', async (req: Request, res: Response) => {
     
     const vehicles = await (Vehicle as any).findByStatus(status as VehicleStatus);
     
-    res.json({
+    return res.json({
       success: true,
       message: `Vehicles with status ${status} retrieved successfully`,
       data: vehicles,
     } as ApiResponse);
   } catch (error: any) {
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: 'Failed to retrieve vehicles by status',
       error: error.message,
@@ -229,13 +229,13 @@ router.get('/vehicles/type/:type', async (req: Request, res: Response) => {
     
     const vehicles = await (Vehicle as any).findByType(type as VehicleType);
     
-    res.json({
+    return res.json({
       success: true,
       message: `Vehicles of type ${type} retrieved successfully`,
       data: vehicles,
     } as ApiResponse);
   } catch (error: any) {
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: 'Failed to retrieve vehicles by type',
       error: error.message,

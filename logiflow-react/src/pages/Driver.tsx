@@ -1,5 +1,11 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
+
+const API = 'http://localhost:5000/api';
+
+interface RouteData { routeId: string; status: string; totalDistanceKm: number; estimatedDurationMin: number; waypoints: Waypoint[]; vehicleId: any; shipmentIds: any[] }
+interface Waypoint { order: number; address: string; type: string; completed: boolean; shipmentId: string }
+interface ShipmentData { _id: string; trackingNumber: string; origin: string; destination: string; status: string; currentLocation: string }
 
 export const Driver: React.FC = () => {
   const location = useLocation();
@@ -7,221 +13,159 @@ export const Driver: React.FC = () => {
   const isPending = searchParams.get('status') === 'pending';
   const needsRegistration = searchParams.get('status') === 'needs_registration';
 
-  const [currentDelivery, setCurrentDelivery] = useState({
-    id: 'DEL-001',
-    customer: 'Tech Corp',
-    address: '123 Tech Park, Bangalore',
-    status: 'In Progress',
-    estimatedTime: '25 mins'
-  });
+  const [routes, setRoutes] = useState<RouteData[]>([]);
+  const [shipments, setShipments] = useState<ShipmentData[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [toast, setToast] = useState('');
+
+  useEffect(() => { if (!needsRegistration && !isPending) loadData(); else setLoading(false); }, [needsRegistration, isPending]);
+
+  const loadData = async () => {
+    setLoading(true);
+    try {
+      const [rRes, sRes] = await Promise.all([
+        fetch(`${API}/dispatch?status=active`).then(r => r.json()).catch(() => ({ data: [] })),
+        fetch(`${API}/shipments`).then(r => r.json()).catch(() => ({ data: [] })),
+      ]);
+      setRoutes(rRes.data || []);
+      setShipments(sRes.data || []);
+    } catch (e) { console.error(e); }
+    setLoading(false);
+  };
+
+  const notify = (msg: string) => { setToast(msg); setTimeout(() => setToast(''), 4000); };
+
+  const completeWaypoint = async (routeId: string, wpIndex: number) => {
+    try {
+      const res = await fetch(`${API}/dispatch/${routeId}/waypoints/${wpIndex}/complete`, { method: 'PUT', headers: { 'Content-Type': 'application/json' } });
+      const data = await res.json();
+      if (data.success) { notify(`Waypoint ${wpIndex + 1} completed!`); loadData(); }
+      else notify('Error: ' + data.message);
+    } catch { notify('Server error'); }
+  };
+
+  const updateShipmentStatus = async (trackingNumber: string, status: string) => {
+    try {
+      const res = await fetch(`${API}/shipments/${trackingNumber}/status`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status, location: 'Driver location' }) });
+      const data = await res.json();
+      if (data.success) { notify(`Status updated to "${status}"`); loadData(); }
+      else notify('Error: ' + data.message);
+    } catch { notify('Server error'); }
+  };
 
   return (
     <div className="min-h-screen bg-slate-50">
-      {/* Header */}
+      {toast && <div className="fixed top-4 right-4 z-50 bg-slate-900 text-white px-6 py-3 rounded-xl shadow-2xl text-sm font-medium">{toast}</div>}
+
       <header className="bg-white border-b border-slate-200">
-        <div className="container mx-auto px-6 py-4">
-          <div className="flex items-center justify-between">
-            <Link to="/driver" className="text-2xl font-bold text-navy flex items-center gap-2">
-              <svg className="w-8 h-8 text-electric" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path>
-              </svg>
-              LogiFlow
-            </Link>
-          </div>
+        <div className="container mx-auto px-6 py-4 flex items-center justify-between">
+          <Link to="/" className="text-2xl font-bold text-navy flex items-center gap-2">
+            <svg className="w-8 h-8 text-electric" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
+            LogiFlow Driver
+          </Link>
+          {!needsRegistration && !isPending && <button onClick={loadData} className="px-4 py-2 border border-slate-200 rounded-xl text-sm font-medium hover:bg-slate-50">↻ Refresh</button>}
         </div>
       </header>
 
-      {/* Main Content */}
-      <main className="container mx-auto px-6 py-12">
-        <div className="text-center mb-12">
-          <h1 className="text-4xl font-bold text-navy mb-4">Driver Portal</h1>
-          <p className="text-xl text-slate-600 max-w-2xl mx-auto">
-            Manage your deliveries, track routes, and update delivery status
-          </p>
-        </div>
-
+      <main className="container mx-auto px-6 py-8">
         {needsRegistration ? (
           <div className="bg-white rounded-2xl p-8 shadow-sm border border-slate-200 max-w-3xl mx-auto">
             <h2 className="text-2xl font-bold text-navy mb-2">Vehicle & Document Registration</h2>
-            <p className="text-slate-500 mb-8">Before you can receive orders, you must register your vehicle and upload your KYC documents for verification.</p>
-            
+            <p className="text-slate-500 mb-8">Submit your documents for verification before receiving orders.</p>
             <form className="space-y-6" onSubmit={(e) => { e.preventDefault(); window.location.href='/driver?status=pending'; }}>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="border-2 border-dashed border-slate-200 rounded-xl p-4 text-center hover:border-electric transition-colors cursor-pointer bg-slate-50">
-                  <div className="text-sm font-bold text-slate-700">Aadhaar Card</div>
-                  <div className="text-xs text-slate-500 mt-1">Upload PDF / Image</div>
-                </div>
-                <div className="border-2 border-dashed border-slate-200 rounded-xl p-4 text-center hover:border-electric transition-colors cursor-pointer bg-slate-50">
-                  <div className="text-sm font-bold text-slate-700">Driver License</div>
-                  <div className="text-xs text-slate-500 mt-1">Upload Front & Back</div>
-                </div>
-                <div className="border-2 border-dashed border-slate-200 rounded-xl p-4 text-center hover:border-electric transition-colors cursor-pointer bg-slate-50">
-                  <div className="text-sm font-bold text-slate-700">Registration Certificate (RC)</div>
-                  <div className="text-xs text-slate-500 mt-1">Upload Document</div>
-                </div>
-                <div className="border-2 border-dashed border-slate-200 rounded-xl p-4 text-center hover:border-electric transition-colors cursor-pointer bg-slate-50">
-                  <div className="text-sm font-bold text-slate-700">Vehicle Insurance</div>
-                  <div className="text-xs text-slate-500 mt-1">Valid Insurance Copy</div>
-                </div>
-                <div className="border-2 border-dashed border-slate-200 rounded-xl p-4 text-center hover:border-electric transition-colors cursor-pointer bg-slate-50 md:col-span-2">
-                  <div className="text-sm font-bold text-slate-700">PUC (Pollution Certificate)</div>
-                  <div className="text-xs text-slate-500 mt-1">Active Pollution Check</div>
-                </div>
+              <div className="grid grid-cols-2 gap-4">
+                {['Aadhaar Card','Driver License','Registration Certificate (RC)','Vehicle Insurance','PUC Certificate'].map((doc,i) => (
+                  <div key={i} className={`border-2 border-dashed border-slate-200 rounded-xl p-4 text-center hover:border-electric transition-colors cursor-pointer bg-slate-50 ${i===4?'col-span-2':''}`}>
+                    <div className="text-sm font-bold text-slate-700">{doc}</div>
+                    <div className="text-xs text-slate-500 mt-1">Upload PDF / Image</div>
+                  </div>
+                ))}
               </div>
-              <button type="submit" className="w-full py-4 px-4 rounded-xl text-sm font-bold text-white bg-electric hover:bg-blue-700 transition-colors shadow-md">
-                Submit Documents for Verification
-              </button>
+              <button type="submit" className="w-full py-4 bg-electric text-white rounded-xl font-bold hover:bg-blue-700">Submit for Verification</button>
             </form>
           </div>
         ) : isPending ? (
-          <div className="bg-amber-50 rounded-2xl p-12 shadow-sm border border-amber-200 mb-8 text-center max-w-2xl mx-auto">
+          <div className="bg-amber-50 rounded-2xl p-12 shadow-sm border border-amber-200 text-center max-w-2xl mx-auto">
             <div className="w-20 h-20 bg-amber-100 text-amber-500 rounded-full flex items-center justify-center mx-auto mb-6">
-              <svg className="w-10 h-10" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path>
-              </svg>
+              <svg className="w-10 h-10" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path></svg>
             </div>
             <h2 className="text-3xl font-black text-amber-800 mb-4">Account Locked</h2>
-            <p className="text-lg text-amber-700 font-medium mb-6">
-              Your profile is currently under review by a Logistics Manager. Once your Driving License, Registration Certificate, and Vehicle Insurance are verified, this restriction will be lifted and you can start accepting orders.
-            </p>
-            <div className="inline-block bg-amber-100 text-amber-800 font-bold px-4 py-2 rounded-lg text-sm border border-amber-200 shadow-sm">
-              Status: Pending Verification
-            </div>
+            <p className="text-lg text-amber-700 font-medium mb-6">Your documents are under review. Once verified, you can start accepting orders.</p>
+            <div className="inline-block bg-amber-100 text-amber-800 font-bold px-4 py-2 rounded-lg text-sm">Status: Pending Verification</div>
           </div>
+        ) : loading ? (
+          <div className="text-center py-20"><div className="w-10 h-10 border-4 border-electric border-t-transparent rounded-full animate-spin mx-auto"></div></div>
         ) : (
           <>
-            {/* Current Delivery */}
-            <div className="bg-white rounded-2xl p-8 shadow-sm border border-slate-200 mb-8">
-              <h2 className="text-2xl font-bold text-navy mb-6">Current Delivery</h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-            <div>
-              <div className="space-y-4">
-                <div>
-                  <label className="text-sm text-slate-600">Delivery ID</label>
-                  <div className="text-lg font-semibold text-navy">{currentDelivery.id}</div>
-                </div>
-                <div>
-                  <label className="text-sm text-slate-600">Customer</label>
-                  <div className="text-lg font-semibold text-navy">{currentDelivery.customer}</div>
-                </div>
-                <div>
-                  <label className="text-sm text-slate-600">Delivery Address</label>
-                  <div className="text-lg font-semibold text-navy">{currentDelivery.address}</div>
-                </div>
+            <h1 className="text-3xl font-black text-navy mb-2">Driver Dashboard</h1>
+            <p className="text-slate-500 mb-8">Your assigned routes and deliveries</p>
+
+            {/* Active Routes */}
+            {routes.length === 0 ? (
+              <div className="bg-white rounded-2xl p-12 shadow-sm border border-slate-200 text-center mb-8">
+                <div className="text-4xl mb-3">📭</div>
+                <h3 className="text-xl font-bold text-navy mb-2">No Active Routes</h3>
+                <p className="text-slate-500">You have no routes assigned. A dispatcher will assign you soon.</p>
               </div>
-            </div>
-            <div>
-              <div className="space-y-4">
-                <div>
-                  <label className="text-sm text-slate-600">Status</label>
-                  <div className="inline-block px-3 py-1 bg-blue-100 text-blue-600 rounded-full text-sm font-medium">
-                    {currentDelivery.status}
+            ) : routes.map(route => (
+              <div key={route.routeId} className="bg-white rounded-2xl shadow-sm border border-slate-200 mb-6 overflow-hidden">
+                <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+                  <div>
+                    <span className="font-mono font-bold text-navy">{route.routeId}</span>
+                    <span className={`ml-3 text-xs px-2 py-0.5 rounded-full font-bold ${route.status === 'active' ? 'bg-green-100 text-green-700' : 'bg-blue-100 text-blue-700'}`}>{route.status}</span>
+                  </div>
+                  <div className="text-xs text-slate-500">{route.totalDistanceKm} km · ~{route.estimatedDurationMin} min</div>
+                </div>
+                <div className="p-6">
+                  <h3 className="text-sm font-bold text-slate-600 uppercase tracking-wide mb-4">Waypoints</h3>
+                  <div className="space-y-3">
+                    {route.waypoints.map((wp, i) => (
+                      <div key={i} className={`flex items-center justify-between p-4 rounded-xl border-2 transition-all ${wp.completed ? 'bg-green-50 border-green-200' : 'bg-slate-50 border-slate-200'}`}>
+                        <div className="flex items-center gap-3">
+                          <div className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold ${wp.completed ? 'bg-green-500 text-white' : 'bg-slate-200 text-slate-600'}`}>{wp.completed ? '✓' : i + 1}</div>
+                          <div>
+                            <div className="font-bold text-sm text-navy">{wp.address || `Stop ${i + 1}`}</div>
+                            <div className="text-xs text-slate-500">{wp.type === 'pickup' ? '📦 Pickup' : '🏠 Delivery'}</div>
+                          </div>
+                        </div>
+                        {!wp.completed && (
+                          <button onClick={() => completeWaypoint(route.routeId, i)} className="px-4 py-2 bg-electric text-white rounded-lg text-xs font-bold hover:bg-blue-700 transition-colors">
+                            Mark Done
+                          </button>
+                        )}
+                        {wp.completed && <span className="text-xs text-green-600 font-bold">Completed ✓</span>}
+                      </div>
+                    ))}
                   </div>
                 </div>
-                <div>
-                  <label className="text-sm text-slate-600">Estimated Time</label>
-                  <div className="text-lg font-semibold text-navy">{currentDelivery.estimatedTime}</div>
-                </div>
-                <div className="pt-4">
-                  <button className="w-full bg-electric text-white py-3 rounded-xl hover:bg-blue-600 transition-colors font-medium">
-                    Update Status
-                  </button>
-                </div>
+              </div>
+            ))}
+
+            {/* My Shipments */}
+            <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+              <div className="px-6 py-4 border-b border-slate-100">
+                <h2 className="text-lg font-bold text-navy">All Shipments</h2>
+              </div>
+              <div className="divide-y divide-slate-50 max-h-80 overflow-y-auto">
+                {shipments.length === 0 ? (
+                  <div className="p-8 text-center text-slate-400 text-sm">No shipments found</div>
+                ) : shipments.map(s => (
+                  <div key={s._id} className="px-6 py-3 flex items-center justify-between">
+                    <div>
+                      <span className="font-mono font-bold text-sm text-navy">{s.trackingNumber}</span>
+                      <div className="text-xs text-slate-500">{s.origin} → {s.destination}</div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className={`text-xs px-2 py-0.5 rounded-full font-bold ${s.status === 'delivered' ? 'bg-green-100 text-green-700' : s.status === 'in_transit' ? 'bg-blue-100 text-blue-700' : 'bg-yellow-100 text-yellow-700'}`}>{s.status}</span>
+                      {s.status === 'picked_up' && <button onClick={() => updateShipmentStatus(s.trackingNumber, 'in_transit')} className="text-xs bg-blue-100 text-blue-700 px-2 py-1 rounded font-bold hover:bg-blue-200">→ Transit</button>}
+                      {s.status === 'in_transit' && <button onClick={() => updateShipmentStatus(s.trackingNumber, 'out_for_delivery')} className="text-xs bg-purple-100 text-purple-700 px-2 py-1 rounded font-bold hover:bg-purple-200">→ Out</button>}
+                      {s.status === 'out_for_delivery' && <button onClick={() => updateShipmentStatus(s.trackingNumber, 'delivered')} className="text-xs bg-green-100 text-green-700 px-2 py-1 rounded font-bold hover:bg-green-200">→ Delivered</button>}
+                    </div>
+                  </div>
+                ))}
               </div>
             </div>
-          </div>
-        </div>
-
-        {/* Today's Schedule */}
-        <div className="bg-white rounded-2xl p-8 shadow-sm border border-slate-200 mb-8">
-          <h2 className="text-2xl font-bold text-navy mb-6">Today's Schedule</h2>
-          <div className="space-y-4">
-            <div className="flex items-center justify-between p-4 bg-slate-50 rounded-xl">
-              <div className="flex items-center gap-4">
-                <div className="w-12 h-12 bg-blue-100 text-electric rounded-xl flex items-center justify-center">
-                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1m8-1a1 1 0 01-1 1H9m4-1V8a1 1 0 011-1h2.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V16a1 1 0 01-1 1h-1m-6-1a1 1 0 001 1h1M5 17a2 2 0 104 0m-4 0a2 2 0 114 0m6 0a2 2 0 104 0m-4 0a2 2 0 114 0"></path>
-                  </svg>
-                </div>
-                <div>
-                  <div className="font-semibold text-navy">DEL-001</div>
-                  <div className="text-sm text-slate-600">Tech Corp {"\u2022"} 9:00 AM</div>
-                </div>
-              </div>
-              <div className="text-blue-600 font-medium">In Progress</div>
-            </div>
-
-            <div className="flex items-center justify-between p-4 bg-slate-50 rounded-xl">
-              <div className="flex items-center gap-4">
-                <div className="w-12 h-12 bg-slate-100 text-slate-600 rounded-xl flex items-center justify-center">
-                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1m8-1a1 1 0 01-1 1H9m4-1V8a1 1 0 011-1h2.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V16a1 1 0 01-1 1h-1m-6-1a1 1 0 001 1h1M5 17a2 2 0 104 0m-4 0a2 2 0 114 0m6 0a2 2 0 104 0m-4 0a2 2 0 114 0"></path>
-                  </svg>
-                </div>
-                <div>
-                  <div className="font-semibold text-navy">DEL-002</div>
-                  <div className="text-sm text-slate-600">Global Retail {"\u2022"} 11:30 AM</div>
-                </div>
-              </div>
-              <div className="text-slate-600 font-medium">Pending</div>
-            </div>
-
-            <div className="flex items-center justify-between p-4 bg-slate-50 rounded-xl">
-              <div className="flex items-center gap-4">
-                <div className="w-12 h-12 bg-slate-100 text-slate-600 rounded-xl flex items-center justify-center">
-                  <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1m8-1a1 1 0 01-1 1H9m4-1V8a1 1 0 011-1h2.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V16a1 1 0 01-1 1h-1m-6-1a1 1 0 001 1h1M5 17a2 2 0 104 0m-4 0a2 2 0 114 0m6 0a2 2 0 104 0m-4 0a2 2 0 114 0"></path>
-                  </svg>
-                </div>
-                <div>
-                  <div className="font-semibold text-navy">DEL-003</div>
-                  <div className="text-sm text-slate-600">Fashion Hub {"\u2022"} 2:00 PM</div>
-                </div>
-              </div>
-              <div className="text-slate-600 font-medium">Pending</div>
-            </div>
-          </div>
-        </div>
-
-        {/* Quick Actions */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 text-center">
-            <div className="w-16 h-16 bg-green-100 text-green-600 rounded-2xl flex items-center justify-center mx-auto mb-4">
-              <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
-              </svg>
-            </div>
-            <h3 className="text-lg font-bold text-navy mb-2">Complete Delivery</h3>
-            <button className="w-full bg-green-600 text-white py-2 rounded-lg hover:bg-green-700 transition-colors">
-              Mark as Delivered
-            </button>
-          </div>
-
-          <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 text-center">
-            <div className="w-16 h-16 bg-orange-100 text-orange-600 rounded-2xl flex items-center justify-center mx-auto mb-4">
-              <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
-              </svg>
-            </div>
-            <h3 className="text-lg font-bold text-navy mb-2">Report Issue</h3>
-            <button className="w-full bg-orange-600 text-white py-2 rounded-lg hover:bg-orange-700 transition-colors">
-              Report Delay
-            </button>
-          </div>
-
-          <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 text-center">
-            <div className="w-16 h-16 bg-blue-100 text-electric rounded-2xl flex items-center justify-center mx-auto mb-4">
-              <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 104 0 2 2 0 012-2h1.064M15 20.488V18a2 2 0 012-2h3.064M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
-              </svg>
-            </div>
-            <h3 className="text-lg font-bold text-navy mb-2">View Route</h3>
-            <Link to="/global-fleet-map" className="w-full bg-electric text-white py-2 rounded-lg hover:bg-blue-600 transition-colors inline-block text-center">
-              Track Location
-            </Link>
-          </div>
-        </div>
-        </>
+          </>
         )}
       </main>
     </div>

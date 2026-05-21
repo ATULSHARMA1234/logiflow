@@ -24,7 +24,7 @@ router.get('/warehouses', async (req: Request, res: Response) => {
     
     const total = await Warehouse.countDocuments(filter);
     
-    res.json({
+    return res.json({
       success: true,
       message: 'Warehouses retrieved successfully',
       data: warehouses,
@@ -36,7 +36,7 @@ router.get('/warehouses', async (req: Request, res: Response) => {
       },
     } as ApiResponse);
   } catch (error: any) {
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: 'Failed to retrieve warehouses',
       error: error.message,
@@ -56,13 +56,13 @@ router.get('/warehouses/:id', async (req: Request, res: Response) => {
       } as ApiResponse);
     }
     
-    res.json({
+    return res.json({
       success: true,
       message: 'Warehouse retrieved successfully',
       data: warehouse,
     } as ApiResponse);
   } catch (error: any) {
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: 'Failed to retrieve warehouse',
       error: error.message,
@@ -87,13 +87,13 @@ router.post('/warehouses', async (req: Request, res: Response) => {
     const warehouse = new Warehouse(warehouseData);
     await warehouse.save();
     
-    res.status(201).json({
+    return res.status(201).json({
       success: true,
       message: 'Warehouse created successfully',
       data: warehouse,
     } as ApiResponse);
   } catch (error: any) {
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: 'Failed to create warehouse',
       error: error.message,
@@ -117,13 +117,13 @@ router.put('/warehouses/:id', async (req: Request, res: Response) => {
       } as ApiResponse);
     }
     
-    res.json({
+    return res.json({
       success: true,
       message: 'Warehouse updated successfully',
       data: warehouse,
     } as ApiResponse);
   } catch (error: any) {
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: 'Failed to update warehouse',
       error: error.message,
@@ -159,13 +159,13 @@ router.put('/warehouses/:id/utilization', async (req: Request, res: Response) =>
       } as ApiResponse);
     }
     
-    res.json({
+    return res.json({
       success: true,
       message: 'Warehouse utilization updated successfully',
       data: warehouse,
     } as ApiResponse);
   } catch (error: any) {
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: 'Failed to update warehouse utilization',
       error: error.message,
@@ -180,13 +180,13 @@ router.get('/warehouses/available/:minCapacity', async (req: Request, res: Respo
     
     const warehouses = await (Warehouse as any).findByAvailability(Number(minCapacity));
     
-    res.json({
+    return res.json({
       success: true,
       message: `Available warehouses with capacity ${minCapacity}+ retrieved successfully`,
       data: warehouses,
     } as ApiResponse);
   } catch (error: any) {
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: 'Failed to retrieve available warehouses',
       error: error.message,
@@ -199,13 +199,13 @@ router.get('/warehouses/stats', async (req: Request, res: Response) => {
   try {
     const stats = await (Warehouse as any).getWarehouseStats();
     
-    res.json({
+    return res.json({
       success: true,
       message: 'Warehouse statistics retrieved successfully',
       data: stats,
     } as ApiResponse);
   } catch (error: any) {
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: 'Failed to retrieve warehouse statistics',
       error: error.message,
@@ -242,7 +242,7 @@ router.post('/warehouses/:id/book', async (req: Request, res: Response) => {
       updatedAt: new Date()
     });
     
-    res.json({
+    return res.json({
       success: true,
       message: 'Warehouse booked successfully',
       data: {
@@ -256,7 +256,7 @@ router.post('/warehouses/:id/book', async (req: Request, res: Response) => {
       }
     } as ApiResponse);
   } catch (error: any) {
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: 'Failed to book warehouse',
       error: error.message,

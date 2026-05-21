@@ -56,34 +56,36 @@ export const GlobalFleetMap: React.FC = () => {
       offset: 100
     });
 
-    // Simulate data loading
-    setTimeout(() => {
-      const vehicleData: Vehicle[] = [
-        { id: 'TRK-001', location: 'Mumbai, India', lat: 19.0760, lng: 72.8777, status: 'Active', type: 'Truck' },
-        { id: 'TRK-002', location: 'Delhi, India', lat: 28.6139, lng: 77.2090, status: 'In Transit', type: 'Truck' },
-        { id: 'VAN-003', location: 'Bangalore, India', lat: 12.9716, lng: 77.5946, status: 'Active', type: 'Van' },
-        { id: 'TRK-004', location: 'Chennai, India', lat: 13.0827, lng: 80.2707, status: 'Maintenance', type: 'Truck' },
-        { id: 'AIR-005', location: 'Kolkata, India', lat: 22.5726, lng: 88.3639, status: 'Active', type: 'Aircraft' },
-        { id: 'SHIP-006', location: 'Hyderabad, India', lat: 17.3850, lng: 78.4867, status: 'In Transit', type: 'Cargo Ship' }
-      ];
-
-      setVehicles(vehicleData);
-      setStats({
-        total: vehicleData.length,
-        active: vehicleData.filter(v => v.status === 'Active').length,
-        inTransit: vehicleData.filter(v => v.status === 'In Transit').length,
-        maintenance: vehicleData.filter(v => v.status === 'Maintenance').length
-      });
-
-      setActivities([
-        { id: 'ACT001', vehicle: 'TRK-001', action: 'Departed from hub', location: 'Mumbai', time: '2 hours ago' },
-        { id: 'ACT002', vehicle: 'TRK-002', action: 'Route updated', location: 'Delhi', time: '3 hours ago' },
-        { id: 'ACT003', vehicle: 'VAN-003', action: 'Delivery completed', location: 'Bangalore', time: '4 hours ago' },
-        { id: 'ACT004', vehicle: 'AIR-005', action: 'Landed at airport', location: 'Kolkata', time: '5 hours ago' }
-      ]);
-
+    const loadFleet = async () => {
+      try {
+        const res = await fetch('http://localhost:5000/api/fleet/vehicles');
+        const data = await res.json();
+        const dbVehicles = (data.data || []).map((v: any) => ({
+          id: v.vehicleId,
+          location: v.currentLocation?.address || 'Unknown',
+          lat: v.currentLocation?.lat || 20.5 + Math.random() * 8,
+          lng: v.currentLocation?.lng || 73 + Math.random() * 10,
+          status: v.status,
+          type: v.type,
+        }));
+        setVehicles(dbVehicles);
+        setStats({
+          total: dbVehicles.length,
+          active: dbVehicles.filter((v: Vehicle) => v.status === 'Active' || v.status === 'Available').length,
+          inTransit: dbVehicles.filter((v: Vehicle) => v.status === 'In Transit').length,
+          maintenance: dbVehicles.filter((v: Vehicle) => v.status === 'Maintenance').length,
+        });
+        setActivities(dbVehicles.slice(0, 4).map((v: Vehicle, i: number) => ({
+          id: `ACT${i}`,
+          vehicle: v.id,
+          action: v.status === 'In Transit' ? 'Currently in transit' : v.status === 'Maintenance' ? 'Scheduled maintenance' : 'Available at depot',
+          location: v.location,
+          time: 'Live',
+        })));
+      } catch (e) { console.error(e); }
       setLoading(false);
-    }, 1000);
+    };
+    loadFleet();
   }, []);
 
   useEffect(() => {
@@ -112,11 +114,24 @@ export const GlobalFleetMap: React.FC = () => {
     setTimeout(() => setNotification(null), 3000);
   };
 
-  const refreshFleetData = () => {
+  const refreshFleetData = async () => {
     showNotification('Refreshing fleet data...', 'info');
-    setTimeout(() => {
-      showNotification('Fleet data updated successfully!', 'success');
-    }, 1500);
+    setLoading(true);
+    try {
+      const res = await fetch('http://localhost:5000/api/fleet/vehicles');
+      const data = await res.json();
+      const dbVehicles = (data.data || []).map((v: any) => ({
+        id: v.vehicleId, location: v.currentLocation?.address || 'Unknown',
+        lat: v.currentLocation?.lat || 20.5 + Math.random() * 8,
+        lng: v.currentLocation?.lng || 73 + Math.random() * 10,
+        status: v.status, type: v.type,
+      }));
+      setVehicles(dbVehicles);
+      setStats({ total: dbVehicles.length, active: dbVehicles.filter((v: Vehicle) => v.status === 'Active' || v.status === 'Available').length,
+        inTransit: dbVehicles.filter((v: Vehicle) => v.status === 'In Transit').length, maintenance: dbVehicles.filter((v: Vehicle) => v.status === 'Maintenance').length });
+      showNotification('Fleet data updated!', 'success');
+    } catch { showNotification('Failed to refresh', 'error'); }
+    setLoading(false);
   };
 
   const showFilters = () => {
@@ -124,10 +139,7 @@ export const GlobalFleetMap: React.FC = () => {
   };
 
   const dispatchVehicle = () => {
-    showNotification('Opening vehicle dispatch form...', 'info');
-    setTimeout(() => {
-      showNotification('Vehicle dispatch form ready!', 'success');
-    }, 1000);
+    window.location.href = '/dispatcher';
   };
 
   const generateReport = () => {
@@ -313,34 +325,19 @@ export const GlobalFleetMap: React.FC = () => {
             <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200" data-aos="fade-up" data-aos-delay="500">
               <h3 className="text-lg font-bold text-navy mb-4">Vehicle Types</h3>
               <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <div className="w-3 h-3 bg-blue-500 rounded-full"></div>
-                    <span className="text-sm text-slate-600">Trucks</span>
-                  </div>
-                  <span className="text-sm font-medium text-navy">3</span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <div className="w-3 h-3 bg-green-500 rounded-full"></div>
-                    <span className="text-sm text-slate-600">Vans</span>
-                  </div>
-                  <span className="text-sm font-medium text-navy">1</span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <div className="w-3 h-3 bg-purple-500 rounded-full"></div>
-                    <span className="text-sm text-slate-600">Aircraft</span>
-                  </div>
-                  <span className="text-sm font-medium text-navy">1</span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <div className="w-3 h-3 bg-orange-500 rounded-full"></div>
-                    <span className="text-sm text-slate-600">Cargo Ships</span>
-                  </div>
-                  <span className="text-sm font-medium text-navy">1</span>
-                </div>
+                {['Truck', 'Van', 'Aircraft', 'Cargo Ship'].map((type, i) => {
+                  const count = vehicles.filter(v => v.type === type).length;
+                  const colors = ['bg-blue-500', 'bg-green-500', 'bg-purple-500', 'bg-orange-500'];
+                  return (
+                    <div key={type} className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <div className={`w-3 h-3 ${colors[i]} rounded-full`}></div>
+                        <span className="text-sm text-slate-600">{type}s</span>
+                      </div>
+                      <span className="text-sm font-medium text-navy">{count}</span>
+                    </div>
+                  );
+                })}
               </div>
             </div>
 

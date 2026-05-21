@@ -1,262 +1,113 @@
 import React, { useState, useEffect } from 'react';
-import AOS from 'aos';
+import { Link } from 'react-router-dom';
 
-interface Metric {
-  title: string;
-  value: string;
-  change: string;
-  icon: React.ReactNode;
-  color: string;
-}
+const API = 'http://localhost:5000/api';
 
-interface Shipment {
-  id: string;
-  customer: string;
-  origin: string;
-  destination: string;
-  status: string;
-  progress: number;
-  eta: string;
-}
+interface ShipmentData { _id: string; trackingNumber: string; sender: string; origin: string; destination: string; status: string; progress: number; estimatedDelivery: string }
 
 export const Overview: React.FC = () => {
-  const [metrics, setMetrics] = useState<Metric[]>([]);
-  const [shipments, setShipments] = useState<Shipment[]>([]);
+  const [shipments, setShipments] = useState<ShipmentData[]>([]);
+  const [vehicleCount, setVehicleCount] = useState(0);
+  const [activeVehicles, setActiveVehicles] = useState(0);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    AOS.init({
-      duration: 800,
-      once: true,
-      offset: 100
-    });
-
-    // Simulate data loading
-    setTimeout(() => {
-      setMetrics([
-        {
-          title: 'Active Shipments',
-          value: '1,247',
-          change: '+12%',
-          icon: (
-            <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"></path>
-            </svg>
-          ),
-          color: 'blue'
-        },
-        {
-          title: 'On-Time Delivery',
-          value: '99.8%',
-          change: '+0.3%',
-          icon: (
-            <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
-            </svg>
-          ),
-          color: 'green'
-        },
-        {
-          title: 'Monthly Revenue',
-          value: '$2.4M',
-          change: '+18%',
-          icon: (
-            <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
-            </svg>
-          ),
-          color: 'purple'
-        },
-        {
-          title: 'Active Vehicles',
-          value: '847',
-          change: '+5%',
-          icon: (
-            <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"></path>
-            </svg>
-          ),
-          color: 'orange'
-        }
-      ]);
-
-      setShipments([
-        { id: 'SHP-001', customer: 'Tech Corp', origin: 'Mumbai', destination: 'Delhi', status: 'In Transit', progress: 65, eta: '2 hours' },
-        { id: 'SHP-002', customer: 'Global Retail', origin: 'Chennai', destination: 'Bangalore', status: 'In Transit', progress: 45, eta: '4 hours' },
-        { id: 'SHP-003', customer: 'Fashion Hub', origin: 'Kolkata', destination: 'Hyderabad', status: 'Loading', progress: 15, eta: '6 hours' },
-        { id: 'SHP-004', customer: 'Food Chain', origin: 'Delhi', destination: 'Mumbai', status: 'Delivered', progress: 100, eta: 'Completed' }
-      ]);
-
+    const load = async () => {
+      try {
+        const [sRes, vRes] = await Promise.all([
+          fetch(`${API}/shipments`).then(r => r.json()).catch(() => ({ data: [] })),
+          fetch(`${API}/fleet/vehicles`).then(r => r.json()).catch(() => ({ data: [] })),
+        ]);
+        setShipments(sRes.data || []);
+        const vehicles = vRes.data || [];
+        setVehicleCount(vehicles.length);
+        setActiveVehicles(vehicles.filter((v: any) => v.status === 'Active' || v.status === 'Available' || v.status === 'In Transit').length);
+      } catch (e) { console.error(e); }
       setLoading(false);
-    }, 1000);
+    };
+    load();
   }, []);
 
-  const getColorClasses = (color: string) => {
-    const colors: { [key: string]: { bg: string; text: string } } = {
-      blue: { bg: 'bg-blue-100', text: 'text-electric' },
-      green: { bg: 'bg-green-100', text: 'text-green-600' },
-      purple: { bg: 'bg-purple-100', text: 'text-purple-600' },
-      orange: { bg: 'bg-orange-100', text: 'text-orange-600' }
-    };
-    return colors[color] || colors.blue;
-  };
+  const delivered = shipments.filter(s => s.status === 'delivered').length;
+  const onTimeRate = shipments.length > 0 ? Math.round((delivered / Math.max(shipments.length, 1)) * 100) : 0;
 
   const getStatusColor = (status: string) => {
-    const statusColors: { [key: string]: string } = {
-      'In Transit': 'text-blue-600 bg-blue-100',
-      'Loading': 'text-orange-600 bg-orange-100',
-      'Delivered': 'text-green-600 bg-green-100'
+    const c: Record<string, string> = {
+      'in_transit': 'text-blue-600 bg-blue-100', 'In Transit': 'text-blue-600 bg-blue-100',
+      'delivered': 'text-green-600 bg-green-100', 'Delivered': 'text-green-600 bg-green-100',
+      'Pending': 'text-yellow-600 bg-yellow-100', 'pending_pickup': 'text-orange-600 bg-orange-100',
+      'picked_up': 'text-indigo-600 bg-indigo-100', 'out_for_delivery': 'text-purple-600 bg-purple-100',
+      'quote_accepted': 'text-cyan-600 bg-cyan-100', 'delayed': 'text-red-600 bg-red-100',
+      'cancelled': 'text-slate-500 bg-slate-100',
     };
-    return statusColors[status] || 'text-slate-600 bg-slate-100';
+    return c[status] || 'text-slate-600 bg-slate-100';
   };
 
   if (loading) {
     return (
-      <main className="pt-24 pb-12">
-        <div className="container mx-auto px-6">
-          <div className="text-center py-12">
-            <div className="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-electric"></div>
-            <p className="mt-4 text-slate-600">Loading dashboard...</p>
-          </div>
-        </div>
-      </main>
+      <main className="pt-24 pb-12"><div className="container mx-auto px-6 text-center py-12">
+        <div className="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-electric"></div>
+        <p className="mt-4 text-slate-600">Loading dashboard...</p>
+      </div></main>
     );
   }
 
   return (
     <main className="pt-24 pb-12 bg-slate-50">
       <div className="container mx-auto px-6">
-        {/* Header */}
-        <div className="mb-8" data-aos="fade-down">
+        <div className="mb-8">
           <h1 className="text-4xl font-bold text-navy mb-2">Overview Dashboard</h1>
-          <p className="text-slate-600 text-lg">Real-time logistics operations and performance metrics</p>
+          <p className="text-slate-600 text-lg">Real-time logistics operations from your database</p>
         </div>
 
-        {/* Key Metrics Cards */}
+        {/* Key Metrics from DB */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-          {metrics.map((metric, index) => {
-            const colorClasses = getColorClasses(metric.color);
-            return (
-              <div
-                key={index}
-                className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 hover:shadow-lg transition-shadow"
-                data-aos="fade-up"
-                data-aos-delay={index * 100}
-              >
-                <div className="flex items-center justify-between mb-4">
-                  <div className={`w-12 h-12 ${colorClasses.bg} ${colorClasses.text} rounded-xl flex items-center justify-center`}>
-                    {metric.icon}
-                  </div>
-                  <span className="text-xs font-medium text-green-600 bg-green-100 px-2 py-1 rounded-full">
-                    {metric.change}
-                  </span>
-                </div>
-                <div className="text-3xl font-bold text-navy mb-1">{metric.value}</div>
-                <div className="text-sm text-slate-600">{metric.title}</div>
-              </div>
-            );
-          })}
-        </div>
-
-        {/* Charts and Activity */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
-          {/* Delivery Performance Chart */}
-          <div className="lg:col-span-2 bg-white rounded-2xl p-6 shadow-sm border border-slate-200" data-aos="fade-up" data-aos-delay="400">
-            <h3 className="text-xl font-bold text-navy mb-6">Delivery Performance</h3>
-            <div className="h-64 flex items-center justify-center bg-slate-50 rounded-xl">
-              <div className="text-center">
-                <svg className="w-16 h-16 text-slate-400 mx-auto mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path>
-                </svg>
-                <p className="text-slate-600">Performance chart visualization</p>
-                <p className="text-sm text-slate-500 mt-2">Chart integration available</p>
-              </div>
+          {[
+            { title: 'Total Shipments', value: shipments.length.toString(), icon: '📦', color: 'blue', bg: 'bg-blue-50' },
+            { title: 'Delivered', value: delivered.toString(), icon: '✅', color: 'green', bg: 'bg-green-50' },
+            { title: 'Fleet Vehicles', value: vehicleCount.toString(), icon: '🚛', color: 'purple', bg: 'bg-purple-50' },
+            { title: 'Active Vehicles', value: activeVehicles.toString(), icon: '🔵', color: 'orange', bg: 'bg-orange-50' },
+          ].map((m, i) => (
+            <div key={i} className={`${m.bg} rounded-2xl p-6 border border-slate-100`}>
+              <div className="text-2xl mb-2">{m.icon}</div>
+              <div className="text-3xl font-black text-navy">{m.value}</div>
+              <div className="text-sm text-slate-600 font-medium mt-1">{m.title}</div>
             </div>
-          </div>
-
-          {/* Recent Activity */}
-          <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200" data-aos="fade-up" data-aos-delay="500">
-            <h3 className="text-xl font-bold text-navy mb-6">Recent Activity</h3>
-            <div className="space-y-4">
-              <div className="flex items-start gap-3">
-                <div className="w-2 h-2 bg-green-500 rounded-full mt-2"></div>
-                <div>
-                  <p className="text-sm font-medium text-navy">Shipment SHP-004 delivered</p>
-                  <p className="text-xs text-slate-500">2 minutes ago</p>
-                </div>
-              </div>
-              <div className="flex items-start gap-3">
-                <div className="w-2 h-2 bg-blue-500 rounded-full mt-2"></div>
-                <div>
-                  <p className="text-sm font-medium text-navy">New shipment from Tech Corp</p>
-                  <p className="text-xs text-slate-500">15 minutes ago</p>
-                </div>
-              </div>
-              <div className="flex items-start gap-3">
-                <div className="w-2 h-2 bg-orange-500 rounded-full mt-2"></div>
-                <div>
-                  <p className="text-sm font-medium text-navy">Vehicle maintenance scheduled</p>
-                  <p className="text-xs text-slate-500">1 hour ago</p>
-                </div>
-              </div>
-              <div className="flex items-start gap-3">
-                <div className="w-2 h-2 bg-purple-500 rounded-full mt-2"></div>
-                <div>
-                  <p className="text-sm font-medium text-navy">Route optimization completed</p>
-                  <p className="text-xs text-slate-500">2 hours ago</p>
-                </div>
-              </div>
-            </div>
-          </div>
+          ))}
         </div>
 
         {/* Active Shipments Table */}
-        <div className="bg-white rounded-2xl shadow-sm border border-slate-200" data-aos="fade-up" data-aos-delay="600">
-          <div className="p-6 border-b border-slate-200">
-            <div className="flex items-center justify-between">
-              <h3 className="text-xl font-bold text-navy">Active Shipments</h3>
-              <a href="/global-fleet-map" className="text-electric hover:text-blue-600 font-medium text-sm">
-                View Full Map {">"}
-              </a>
-            </div>
+        <div className="bg-white rounded-2xl shadow-sm border border-slate-200">
+          <div className="p-6 border-b border-slate-200 flex items-center justify-between">
+            <h3 className="text-xl font-bold text-navy">All Shipments</h3>
+            <Link to="/global-fleet-map" className="text-electric hover:text-blue-600 font-medium text-sm">View Fleet Map →</Link>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full">
               <thead className="bg-slate-50">
                 <tr>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">Shipment ID</th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">Customer</th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">Route</th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">Status</th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">Progress</th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">ETA</th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Tracking #</th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Sender</th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Route</th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Status</th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 uppercase">Progress</th>
                 </tr>
               </thead>
-              <tbody className="bg-white divide-y divide-slate-200">
-                {shipments.map((shipment, index) => (
-                  <tr key={index} className="hover:bg-slate-50 transition-colors">
-                    <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-navy">{shipment.id}</td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-600">{shipment.customer}</td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-600">{shipment.origin} {">"} {shipment.destination}</td>
-                    <td className="px-6 py-4 whitespace-nowrap">
-                      <span className={`px-2 py-1 text-xs font-medium rounded-full ${getStatusColor(shipment.status)}`}>
-                        {shipment.status}
-                      </span>
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap">
-                      <div className="flex items-center">
-                        <div className="flex-1 mr-2">
-                          <div className="w-full bg-slate-200 rounded-full h-2">
-                            <div
-                              className="bg-electric h-2 rounded-full"
-                              style={{ width: `${shipment.progress}%` }}
-                            ></div>
-                          </div>
-                        </div>
-                        <span className="text-sm text-slate-600">{shipment.progress}%</span>
+              <tbody className="divide-y divide-slate-100">
+                {shipments.length === 0 ? (
+                  <tr><td colSpan={5} className="px-6 py-8 text-center text-slate-400">No shipments yet. Create one from the Manager portal.</td></tr>
+                ) : shipments.map(s => (
+                  <tr key={s._id} className="hover:bg-slate-50 transition-colors">
+                    <td className="px-6 py-4 text-sm font-mono font-bold text-navy">{s.trackingNumber}</td>
+                    <td className="px-6 py-4 text-sm text-slate-600">{s.sender || '—'}</td>
+                    <td className="px-6 py-4 text-sm text-slate-600">{s.origin} → {s.destination}</td>
+                    <td className="px-6 py-4"><span className={`px-2 py-1 text-xs font-bold rounded-full ${getStatusColor(s.status)}`}>{s.status}</span></td>
+                    <td className="px-6 py-4">
+                      <div className="flex items-center gap-2">
+                        <div className="flex-1"><div className="w-full bg-slate-200 rounded-full h-2"><div className="bg-electric h-2 rounded-full" style={{ width: `${s.progress || 0}%` }}></div></div></div>
+                        <span className="text-xs text-slate-500">{s.progress || 0}%</span>
                       </div>
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-600">{shipment.eta}</td>
                   </tr>
                 ))}
               </tbody>

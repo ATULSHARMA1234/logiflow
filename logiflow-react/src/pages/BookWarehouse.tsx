@@ -1,41 +1,74 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { getWarehouses, bookWarehouseCapacity, Warehouse } from '../utils/storage';
+import { api } from '../utils/api';
 
 export const BookWarehouse: React.FC = () => {
   const navigate = useNavigate();
-  const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
+  const [warehouses, setWarehouses] = useState<any[]>([]);
   const [selectedWarehouseId, setSelectedWarehouseId] = useState<string>('');
   const [requestedSpace, setRequestedSpace] = useState<string>('');
   const [error, setError] = useState<string>('');
   const [submitted, setSubmitted] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [orderId, setOrderId] = useState('');
+
+  const fetchWarehouses = async () => {
+    try {
+      const res = await api.getWarehouses();
+      if (res.success) {
+        setWarehouses(res.data);
+        if (res.data.length > 0) {
+          setSelectedWarehouseId(res.data[0]._id);
+        }
+      }
+    } catch (err) {
+      console.error('Failed to fetch warehouses', err);
+    }
+  };
 
   useEffect(() => {
-    const whs = getWarehouses();
-    setWarehouses(whs);
-    if (whs.length > 0) {
-      setSelectedWarehouseId(whs[0].id);
-    }
+    fetchWarehouses();
   }, []);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    setLoading(true);
 
     const spaceNum = parseInt(requestedSpace, 10);
     if (isNaN(spaceNum) || spaceNum <= 0) {
       setError('Please enter a valid amount of space.');
+      setLoading(false);
       return;
     }
 
-    const success = bookWarehouseCapacity(selectedWarehouseId, spaceNum);
-    if (success) {
-      setSubmitted(true);
-      // Refresh local state to ensure it updated (though not strictly necessary since we unmount the form)
-      setWarehouses(getWarehouses());
-    } else {
-      setError('Error: The requested capacity exceeds the available space. Please reduce your requested square footage.');
+    try {
+      const selectedWh = warehouses.find(w => w._id === selectedWarehouseId);
+      
+      // Book the warehouse space
+      const bookRes = await api.bookWarehouse(selectedWarehouseId, { capacity: spaceNum });
+      
+      if (bookRes.success) {
+        // Also persist the order
+        const result = await api.createOrder('warehouse', {
+          warehouseId: selectedWarehouseId,
+          warehouseName: selectedWh?.name || selectedWarehouseId,
+          location: selectedWh?.location || '',
+          spaceRequested: spaceNum
+        });
+        if (result.success) {
+          setOrderId(result.data._id || result.data.id || 'ORDER-' + Date.now());
+        }
+        setSubmitted(true);
+        fetchWarehouses(); // Refresh data
+      } else {
+        setError(bookRes.message || 'Failed to book warehouse capacity.');
+      }
+    } catch (err) {
+      setError('Error communicating with the server.');
+      console.error(err);
     }
+    setLoading(false);
   };
 
   if (submitted) {
@@ -46,9 +79,10 @@ export const BookWarehouse: React.FC = () => {
             <svg className="w-10 h-10" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7"></path></svg>
           </div>
           <h2 className="text-3xl font-bold text-navy mb-4">Space Secured!</h2>
-          <p className="text-slate-600 mb-8">
+          <p className="text-slate-600 mb-2">
             Your warehouse capacity has been successfully allocated. A Logistics Manager will reach out with your specific bay assignments and loading dock schedules.
           </p>
+          {orderId && <p className="text-electric font-mono font-bold text-lg mb-8">Order ID: {orderId}</p>}
           <button onClick={() => navigate('/')} className="px-6 py-3 bg-green-700 text-white rounded-xl font-bold hover:bg-green-800 transition-colors">
             Return to Homepage
           </button>
@@ -95,21 +129,28 @@ export const BookWarehouse: React.FC = () => {
               <div>
                 <label className="block text-sm font-bold text-navy mb-3">Select Facility Phase</label>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {warehouses.map(wh => (
-                    <div 
-                      key={wh.id}
-                      onClick={() => setSelectedWarehouseId(wh.id)}
-                      className={`border-2 rounded-xl p-4 cursor-pointer transition-all ${selectedWarehouseId === wh.id ? 'border-green-600 bg-green-50 shadow-md' : 'border-slate-200 hover:border-green-300'}`}
-                    >
-                      <div className="font-bold text-navy text-lg">{wh.name}</div>
-                      <div className="text-sm text-slate-500 mb-2">{wh.location}</div>
-                      <div className="text-xs bg-slate-100 px-2 py-1 inline-block rounded font-mono text-slate-600 mb-2">{wh.id}</div>
-                      
-                      <div className="flex justify-between items-center text-sm mt-3 border-t border-slate-200 pt-2">
-                        <span className="font-semibold text-green-700">{wh.availableCapacity.toLocaleString()} sqft left</span>
+                  {warehouses.map(wh => {
+                    const availableSpace = Math.floor(wh.capacity * (1 - wh.currentUtilization / 100));
+                    return (
+                      <div 
+                        key={wh._id}
+                        onClick={() => setSelectedWarehouseId(wh._id)}
+                        className={`border-2 rounded-xl p-4 cursor-pointer transition-all ${selectedWarehouseId === wh._id ? 'border-green-600 bg-green-50 shadow-md' : 'border-slate-200 hover:border-green-300'}`}
+                      >
+                        <div className="font-bold text-navy text-lg">{wh.name}</div>
+                        <div className="text-sm text-slate-500 mb-2">{wh.address}</div>
+                        <div className="text-xs bg-slate-100 px-2 py-1 inline-block rounded font-mono text-slate-600 mb-2">{wh._id}</div>
+                        
+                        <div className="flex items-center justify-between mt-3 text-sm">
+                          <div className="text-slate-600">Total: <span className="font-bold text-navy">{wh.capacity.toLocaleString()}</span> sq ft</div>
+                          <div className="text-green-600 font-bold">Avail: {availableSpace.toLocaleString()} sq ft</div>
+                        </div>
+                        <div className="w-full bg-slate-200 rounded-full h-2 mt-2">
+                          <div className="bg-green-500 h-2 rounded-full" style={{ width: `${wh.currentUtilization}%` }}></div>
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                   {warehouses.length === 0 && (
                     <div className="col-span-2 text-center py-6 text-slate-500 border-2 border-dashed border-slate-200 rounded-xl">
                       No active warehouses found.
@@ -142,10 +183,10 @@ export const BookWarehouse: React.FC = () => {
               <div className="pt-6">
                 <button 
                   type="submit" 
-                  disabled={warehouses.length === 0}
+                  disabled={warehouses.length === 0 || loading}
                   className="w-full bg-green-700 text-white font-bold py-4 rounded-xl shadow-lg hover:shadow-xl hover:bg-green-800 transition-all text-lg disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  Allocate Storage Space
+                  {loading ? 'Allocating...' : 'Allocate Storage Space'}
                 </button>
               </div>
             </form>

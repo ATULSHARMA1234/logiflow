@@ -1,17 +1,70 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { getWarehouses, addWarehouse, Warehouse } from '../utils/storage';
+import { api } from '../utils/api';
 
 export const Admin: React.FC = () => {
   const [showToast, setShowToast] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
-  const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
+  const [toast, setToast] = useState('');
+  const [user, setUser] = useState<any>(null);
+  const [warehouses, setWarehouses] = useState<any[]>([]);
+  const [managerId, setManagerId] = useState('MGR-' + Math.floor(Math.random() * 900 + 100));
+  const [managerPassword, setManagerPassword] = useState('Logi*' + Math.random().toString(36).slice(2, 7));
+  const [users, setUsers] = useState<any[]>([]);
+  const [vehicles, setVehicles] = useState<any[]>([]);
+  const [orders, setOrders] = useState<any[]>([]);
+
+  const fetchData = async () => {
+    try {
+      const [whRes, uRes, vRes, oRes] = await Promise.all([
+        api.getWarehouses(),
+        fetch('http://localhost:5000/api/admin/users').then(r => r.json()),
+        fetch('http://localhost:5000/api/fleet/vehicles').then(r => r.json()),
+        fetch('http://localhost:5000/api/orders').then(r => r.json()),
+      ]);
+      if (whRes.success) setWarehouses(whRes.data);
+      if (uRes.success) setUsers(uRes.data);
+      if (vRes.success) setVehicles(vRes.data);
+      if (oRes.success) setOrders(oRes.data);
+    } catch (err) {
+      console.error('Failed to fetch data', err);
+    }
+  };
+
+  const regeneratePassword = () => {
+    setManagerPassword('Logi*' + Math.random().toString(36).slice(2, 7));
+    showToastNotification('Password regenerated!');
+  };
 
   useEffect(() => {
-    // Initialize admin dashboard
-    console.log('Admin portal loaded');
-    setWarehouses(getWarehouses());
+    // Check authentication
+    const token = localStorage.getItem('authToken');
+    const userData = localStorage.getItem('user');
+    
+    if (!token || !userData) {
+      window.location.href = '/';
+      return;
+    }
+
+    try {
+      const parsedUser = JSON.parse(userData);
+      if (parsedUser.role !== 'admin') {
+        window.location.href = '/';
+        return;
+      }
+      setUser(parsedUser);
+      console.log('Admin portal loaded');
+      fetchData();
+    } catch (error) {
+      window.location.href = '/';
+    }
   }, []);
+
+  const handleLogout = () => {
+    localStorage.removeItem('authToken');
+    localStorage.removeItem('user');
+    window.location.href = '/';
+  };
 
   const showToastNotification = (message: string) => {
     setToastMessage(message);
@@ -76,22 +129,18 @@ export const Admin: React.FC = () => {
             <h1 className="text-2xl font-bold text-navy">Global Command Center</h1>
             <p className="text-sm text-slate-500">Updated live reporting</p>
           </div>
-          <div className="flex items-center gap-8">
-            <nav className="hidden lg:flex items-center gap-6 font-medium">
-              <Link to="/overview" className="text-slate-600 hover:text-electric transition-colors">Overview</Link>
-              <Link to="/revenue-hub" className="text-slate-600 hover:text-electric transition-colors">Revenue Hub</Link>
-              <Link to="/global-fleet-map" className="text-slate-600 hover:text-electric transition-colors">Global Fleet Map</Link>
-              <Link to="/personnel" className="text-slate-600 hover:text-electric transition-colors">Personnel</Link>
-            </nav>
-            <div className="h-8 w-px bg-slate-200 hidden lg:block"></div>
+          <div className="flex items-center gap-4">
             <button
-              onClick={() => showToastNotification('System Alert: Heavy Port Congestion reported in Chennai LogiHub.')}
-              className="w-10 h-10 rounded-full bg-slate-100 flex items-center justify-center text-slate-600 hover:bg-slate-200 focus:outline-none transition-colors border border-slate-200 relative"
+              onClick={fetchData}
+              className="px-4 py-2 border border-slate-200 rounded-xl text-sm font-medium hover:bg-slate-50 transition-colors"
             >
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"></path>
-              </svg>
-              <span className="absolute top-0 right-0 w-3 h-3 bg-red-500 rounded-full border-2 border-white animate-pulse"></span>
+              ↻ Refresh
+            </button>
+            <button
+              onClick={handleLogout}
+              className="px-4 py-2 bg-red-500 hover:bg-red-600 text-white text-sm font-bold rounded-xl transition-colors"
+            >
+              Logout
             </button>
           </div>
         </header>
@@ -107,9 +156,9 @@ export const Admin: React.FC = () => {
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"></path>
                   </svg>
                 </div>
-                <span className="text-xs font-medium text-green-600 bg-green-100 px-2 py-1 rounded-full">+12%</span>
+                <span className="text-xs font-medium text-blue-600 bg-blue-100 px-2 py-1 rounded-full">Live</span>
               </div>
-              <div className="text-3xl font-bold text-navy mb-1">1,247</div>
+              <div className="text-3xl font-bold text-navy mb-1">{orders.filter(o => o.status !== 'Delivered' && o.status !== 'Rejected').length}</div>
               <div className="text-sm text-slate-600">Active Shipments</div>
             </div>
 
@@ -117,26 +166,26 @@ export const Admin: React.FC = () => {
               <div className="flex items-center justify-between mb-4">
                 <div className="w-12 h-12 bg-green-100 text-green-600 rounded-xl flex items-center justify-center">
                   <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"></path>
                   </svg>
                 </div>
-                <span className="text-xs font-medium text-green-600 bg-green-100 px-2 py-1 rounded-full">+0.3%</span>
+                <span className="text-xs font-medium text-green-600 bg-green-100 px-2 py-1 rounded-full">Total</span>
               </div>
-              <div className="text-3xl font-bold text-navy mb-1">99.8%</div>
-              <div className="text-sm text-slate-600">On-Time Delivery</div>
+              <div className="text-3xl font-bold text-navy mb-1">{users.filter(u => u.role === 'driver').length}</div>
+              <div className="text-sm text-slate-600">Registered Drivers</div>
             </div>
 
             <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200">
               <div className="flex items-center justify-between mb-4">
                 <div className="w-12 h-12 bg-purple-100 text-purple-600 rounded-xl flex items-center justify-center">
                   <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path>
                   </svg>
                 </div>
-                <span className="text-xs font-medium text-green-600 bg-green-100 px-2 py-1 rounded-full">+18%</span>
+                <span className="text-xs font-medium text-purple-600 bg-purple-100 px-2 py-1 rounded-full">Total</span>
               </div>
-              <div className="text-3xl font-bold text-navy mb-1">$2.4M</div>
-              <div className="text-sm text-slate-600">Monthly Revenue</div>
+              <div className="text-3xl font-bold text-navy mb-1">{users.length}</div>
+              <div className="text-sm text-slate-600">Total Users</div>
             </div>
 
             <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200">
@@ -146,26 +195,75 @@ export const Admin: React.FC = () => {
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"></path>
                   </svg>
                 </div>
-                <span className="text-xs font-medium text-green-600 bg-green-100 px-2 py-1 rounded-full">+5%</span>
+                <span className="text-xs font-medium text-orange-600 bg-orange-100 px-2 py-1 rounded-full">Fleet</span>
               </div>
-              <div className="text-3xl font-bold text-navy mb-1">847</div>
+              <div className="text-3xl font-bold text-navy mb-1">{vehicles.length}</div>
               <div className="text-sm text-slate-600">Active Vehicles</div>
             </div>
           </div>
 
-          {/* Quick Actions */}
-          <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 mb-8">
-            <h2 className="text-xl font-bold text-navy mb-6">Quick Actions</h2>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <button className="px-4 py-3 bg-electric text-white rounded-xl hover:bg-blue-600 transition-colors font-medium">
-                Generate Report
-              </button>
-              <button className="px-4 py-3 bg-slate-100 text-slate-700 rounded-xl hover:bg-slate-200 transition-colors font-medium">
-                Manage Users
-              </button>
-              <button className="px-4 py-3 bg-slate-100 text-slate-700 rounded-xl hover:bg-slate-200 transition-colors font-medium">
-                System Settings
-              </button>
+          {/* Dynamic Data Lists */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
+            {/* System Users List */}
+            <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200">
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="text-xl font-bold text-navy">System Users</h2>
+                <span className="text-xs bg-slate-100 text-slate-600 px-3 py-1 rounded-full font-bold">{users.length} Total</span>
+              </div>
+              <div className="divide-y divide-slate-100 max-h-80 overflow-y-auto pr-2">
+                {users.length === 0 ? (
+                  <div className="text-center text-slate-400 py-8 text-sm">No users found.</div>
+                ) : users.map(user => (
+                  <div key={user._id} className="py-3 flex items-center justify-between hover:bg-slate-50 transition-colors rounded px-2">
+                    <div>
+                      <div className="font-bold text-sm text-navy">{user.firstName} {user.lastName}</div>
+                      <div className="text-xs text-slate-500">{user.email} • {user.phone}</div>
+                    </div>
+                    <span className={`text-[10px] px-2 py-1 rounded-full font-bold uppercase ${
+                      user.role === 'admin' ? 'bg-red-100 text-red-700' :
+                      user.role === 'manager' ? 'bg-purple-100 text-purple-700' :
+                      user.role === 'driver' ? 'bg-green-100 text-green-700' :
+                      'bg-blue-100 text-blue-700'
+                    }`}>
+                      {user.role}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Active Shipments List */}
+            <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200">
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="text-xl font-bold text-navy">Ongoing Shipments</h2>
+                <span className="text-xs bg-blue-100 text-blue-700 px-3 py-1 rounded-full font-bold">
+                  {orders.filter(o => o.status !== 'Delivered' && o.status !== 'Rejected').length} Active
+                </span>
+              </div>
+              <div className="divide-y divide-slate-100 max-h-80 overflow-y-auto pr-2">
+                {orders.filter(o => o.status !== 'Delivered' && o.status !== 'Rejected').length === 0 ? (
+                  <div className="text-center text-slate-400 py-8 text-sm">No active shipments found.</div>
+                ) : orders.filter(o => o.status !== 'Delivered' && o.status !== 'Rejected').map(o => (
+                  <div key={o._id} className="py-3 flex flex-col justify-center hover:bg-slate-50 transition-colors rounded px-2">
+                    <div className="flex items-center justify-between mb-1">
+                      <span className="font-mono font-bold text-sm text-navy">{o.orderId}</span>
+                      <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold uppercase ${
+                        o.status === 'In Transit' ? 'bg-blue-100 text-blue-700' : 
+                        o.status === 'Picked Up' ? 'bg-orange-100 text-orange-700' : 
+                        'bg-yellow-100 text-yellow-700'
+                      }`}>
+                        {o.status}
+                      </span>
+                    </div>
+                    <div className="text-xs text-slate-500">
+                      {o.type === 'ocean-freight' ? `${o.details?.originPort} → ${o.details?.destinationPort}` : 
+                       o.type === 'last-mile' ? `${o.details?.pickupAddress} → ${o.details?.dropoffAddress}` : 
+                       o.type === 'warehouse' ? `Space: ${o.details?.spaceRequested} sq ft` : ''}
+                    </div>
+                    <div className="text-[10px] text-slate-400 mt-1">Booked on: {new Date(o.createdAt).toLocaleString()}</div>
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
 
@@ -179,7 +277,7 @@ export const Admin: React.FC = () => {
               <div className="bg-slate-50 rounded-xl p-6 border border-slate-100">
                 <h3 className="text-lg font-bold text-navy mb-4">Add New Facility</h3>
                 <form 
-                  onSubmit={(e) => { 
+                  onSubmit={async (e) => { 
                     e.preventDefault(); 
                     const form = e.target as HTMLFormElement;
                     const wName = (form.elements.namedItem('wName') as HTMLInputElement).value;
@@ -187,16 +285,31 @@ export const Admin: React.FC = () => {
                     const wCap = parseInt((form.elements.namedItem('wCap') as HTMLInputElement).value, 10);
                     
                     const newWh = {
-                      id: `W-00${warehouses.length + 1}`,
                       name: wName,
-                      location: wLoc,
-                      totalCapacity: wCap,
-                      availableCapacity: wCap
+                      address: wLoc,
+                      capacity: wCap,
+                      coordinates: { lat: 17.3850, lng: 78.4867 }, // Dummy default coordinates
+                      operatingHours: { open: "09:00", close: "18:00", days: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"] }
                     };
-                    addWarehouse(newWh);
-                    setWarehouses(getWarehouses());
-                    form.reset();
-                    showToastNotification('New warehouse facility securely added to the network.');
+                    
+                    try {
+                      const res = await fetch('http://localhost:5000/api/warehouse/warehouses', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(newWh)
+                      });
+                      const data = await res.json();
+                      if (data.success) {
+                        fetchData();
+                        form.reset();
+                        showToastNotification('New warehouse facility securely added to the network.');
+                      } else {
+                        showToastNotification('Failed to add warehouse: ' + data.message);
+                      }
+                    } catch (err) {
+                      console.error('Error adding warehouse:', err);
+                      showToastNotification('Error adding warehouse.');
+                    }
                   }}
                   className="space-y-4"
                 >
@@ -224,64 +337,31 @@ export const Admin: React.FC = () => {
                   Active Facilities Grid
                 </div>
                 <div className="divide-y divide-slate-100 max-h-80 overflow-y-auto">
-                  {warehouses.map((wh) => (
-                    <div key={wh.id} className="p-4 hover:bg-slate-50 transition-colors">
+                  {warehouses.map((wh) => {
+                    const availableSpace = Math.floor(wh.capacity * (1 - wh.currentUtilization / 100));
+                    return (
+                    <div key={wh._id} className="p-4 hover:bg-slate-50 transition-colors">
                       <div className="flex justify-between items-start mb-1">
                         <div className="font-bold text-navy text-sm">{wh.name}</div>
-                        <span className="text-xs font-mono bg-slate-200 text-slate-600 px-2 py-0.5 rounded">{wh.id}</span>
+                        <span className="text-xs font-mono bg-slate-200 text-slate-600 px-2 py-0.5 rounded">{wh._id.substring(0, 8)}</span>
                       </div>
-                      <div className="text-xs text-slate-500 mb-3">{wh.location}</div>
+                      <div className="text-xs text-slate-500 mb-3">{wh.address}</div>
                       
                       <div className="w-full bg-slate-200 rounded-full h-1.5 mb-1.5">
-                        <div className="bg-electric h-1.5 rounded-full" style={{ width: `${(wh.availableCapacity / wh.totalCapacity) * 100}%` }}></div>
+                        <div className="bg-electric h-1.5 rounded-full" style={{ width: `${wh.currentUtilization}%` }}></div>
                       </div>
                       <div className="flex justify-between text-xs font-medium">
-                        <span className="text-electric">{wh.availableCapacity.toLocaleString()} sq ft free</span>
-                        <span className="text-slate-500">{wh.totalCapacity.toLocaleString()} total</span>
+                        <span className="text-electric">{availableSpace.toLocaleString()} sq ft free</span>
+                        <span className="text-slate-500">{wh.capacity.toLocaleString()} total</span>
                       </div>
                     </div>
-                  ))}
+                  )})}
                 </div>
               </div>
             </div>
           </div>
 
-          {/* Manager Account Creation */}
-          <div className="bg-white rounded-2xl p-6 shadow-sm border border-slate-200">
-            <h2 className="text-xl font-bold text-navy mb-2">Create Manager Account</h2>
-            <p className="text-sm text-slate-500 mb-6">Generate credentials for new Logistics Managers.</p>
-            
-            <form className="max-w-xl" onSubmit={(e) => { e.preventDefault(); showToastNotification('Manager credentials generated & saved successfully!'); }}>
-              <div className="space-y-4">
-                <div>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">Assigned Region</label>
-                  <select className="appearance-none block w-full px-3 py-2 border border-slate-300 rounded-xl shadow-sm focus:ring-electric focus:border-electric sm:text-sm bg-white">
-                    <option>North America - Hub A</option>
-                    <option>Europe - Hub B</option>
-                    <option>Asia Pacific - Hub C</option>
-                  </select>
-                </div>
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-1">Generated User ID</label>
-                    <input type="text" readOnly value="MGR-089" className="block w-full px-3 py-2 bg-slate-100 border border-slate-200 rounded-xl text-slate-600 sm:text-sm font-mono" />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-1">Generated Password</label>
-                    <div className="relative">
-                      <input type="text" readOnly value="Logi*992kx" className="block w-full px-3 py-2 bg-slate-100 border border-slate-200 rounded-xl text-slate-600 sm:text-sm font-mono" />
-                      <button type="button" className="absolute inset-y-0 right-0 px-3 flex items-center text-electric hover:text-blue-700 text-xs font-bold">
-                        Regenerate
-                      </button>
-                    </div>
-                  </div>
-                </div>
-                <button type="submit" className="w-full py-3 px-4 rounded-xl text-sm font-bold text-white bg-navy hover:bg-slate-800 transition-colors mt-2">
-                  Create Account & Distribute Credentials
-                </button>
-              </div>
-            </form>
-          </div>
+
         </div>
       </main>
 
